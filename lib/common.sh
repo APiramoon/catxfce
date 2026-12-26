@@ -156,8 +156,11 @@ xfconf_paths() { # xfconf_paths <channel>
 #     "Unknown option -f"; only the mocked CLI in tests/ accepted it.
 #   * `-a` is also what keeps a **one-element array** an array instead of
 #     letting xfconf collapse it into a scalar.
-#   * the type is emitted once, before the values:
-#         xfconf-query -c CH -p PATH -a -t string -s one -s two -n
+#   * xfconf-query determines the type **per value**, so every `-s` needs its
+#     own `-t`.  One `-t` for several values fails on the real CLI with
+#     "There are 3 new values, but only 1 types could be determined.":
+#         xfconf-query -c CH -p PATH -a \
+#             -t string -s one -t string -s two -n
 #   * an **empty array cannot be expressed** on the command line (there is no
 #     value that could carry the type).  Writing one is refused loudly;
 #     restoring/uninstalling an empty array resets the property instead
@@ -185,9 +188,11 @@ xfconf_set() { # xfconf_set <channel> <path> <type> <value>
                     "(${type}: xfconf-query cannot create an array without a value;" \
                     "reset the property instead)"
             fi
-            args+=(-a -t "$base")
+            args+=(-a)
             for item in "${clean[@]}"; do
-                args+=(-s "$item")
+                # one -t per value: xfconf-query matches types to values by
+                # position, a single -t cannot describe several values
+                args+=(-t "$base" -s "$item")
             done
             ;;
         *)

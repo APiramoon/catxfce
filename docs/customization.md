@@ -154,14 +154,17 @@ favorites	string[]	thunar.desktop|firefox.desktop
 `xfconf_set` (in `lib/common.sh`) translates that into
 
 ```bash
-xfconf-query -c CHANNEL -p /path -a -t string -s thunar.desktop -s firefox.desktop -n
+xfconf-query -c CHANNEL -p /path -a \
+    -t string -s thunar.desktop -t string -s firefox.desktop -n
 ```
 
 * `-a` (`--force-array`) is what makes xfconf store an array — including a
   **one-element** array, which would otherwise be stored as a plain string.
   `-f` is not an xfconf-query option at all; it used to be emitted here and
   broke every array write on real systems.
-* the type is given once, before the values;
+* **every value carries its own `-t`.** xfconf-query pairs the type list with
+  the value list by position; one `-t` in front of several `-s` is rejected
+  with `There are 3 new values, but only 1 types could be determined.`
 * an empty array cannot be created on the command line (there is no value to
   type). Restoring/uninstalling a property that *was* an empty array resets it
   instead — the same thing `xfconf-query --reset` does.
