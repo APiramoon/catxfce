@@ -7,7 +7,7 @@
 ## Executive summary
 
 The implementation is complete and validated as far as it can be without the
-target machine: **103 automated checks pass** in a mock-session harness that
+target machine: **119 automated checks pass** in a mock-session harness that
 runs the real `install.sh`, `uninstall.sh`, `restore-backup.sh` and
 `validate.sh`, plus static analysis of every script (syntax, `shellcheck`
 `-S info` with source tracking, `py_compile`).
@@ -41,7 +41,7 @@ theme or a real GPU is listed in
 ## Automated behaviour tests (`tests/run-tests.sh`)
 
 Run with `tests/run-tests.sh` (add `-v` for full output). Last run:
-**103 passed, 0 failed.**
+**119 passed, 0 failed.**
 
 ### Unit level
 
@@ -58,12 +58,12 @@ Run with `tests/run-tests.sh` (add `-v` for full output). Last run:
 | Area | Checks |
 |---|---|
 | install | exit 0, payload + four wrapper symlinks installed, backup directory created, state file written |
-| panels | 3 active panels, positions `x=550/960/1370`, `y=30`, lengths `31.25 %` / `10.42 %` (= 600/200 px at 1920), size 40, icon size 22, dark mode on |
-| plugins | whiskermenu, clock, genmon, systray, pager modules configured; left panel hosts menu + workspace switcher; genmon command points at the installed script |
-| stylesheet | managed block present, `@define-color panel-accent-color` rendered |
+| panels | 3 active panels, positions `x=507/960/1413` (panel *centres*, see `docs/visual-specification.md` §2), `y=30`, lengths `35.94 %` / `9.69 %` (= 690/186 px at 1920), size 40, icon size 16, dark mode on |
+| plugins | whiskermenu, clock, two genmon widgets, systray, pager modules configured; left pill holds menu + clock + temperature (3 plugins), centre pill holds the workspace switcher only, right pill order is `genmon → clipman → systray → pulseaudio`; the CPU/RAM genmon points at `cpu-ram-mon.sh`, the temperature genmon at `weather-mon.sh` |
+| stylesheet | managed block present, `@define-color panel-accent-color` rendered, pill has `border: none` and `border-radius: 6px`, pager dots are 10 px, clipboard icon keeps its accent tint |
 | colours | autostart entry installed |
 | shortcuts | `Super+E`→`thunar`, bare `Super`→`xfce4-popup-whiskermenu`, `Super+Left`→`tile_left_key`, `Super+D`→`show_desktop_key`, 4 workspaces named 1–4 |
-| dock | launchers written, icon size 40, position bottom |
+| dock | launchers written, icon size 28, position bottom |
 | idempotency | second install: exit 0, same panel set, same panel ids, byte-identical stylesheet, still exactly one managed block |
 | dry run | exit 0 and *zero* changes to any xfconf property |
 | validation | `validate.sh` exit 0 |
@@ -80,19 +80,72 @@ Stock configuration: one bottom panel with a clock, `gtk.css` with user rules, `
 | uninstall | exit 0, stock panel active again with its original `position`, `size` and `plugin-ids`, original `Super+E` binding restored, original theme restored, `gtk.css` byte-identical to the pre-install version |
 | restore-backup | `--list` works, `--latest` re-applies the XML channels and re-creates the three-panel layout |
 
+## GTK selector verification (against the 4.20 sources)
+
+Every selector in the managed block was checked against the sources of the
+components it targets, not against documentation:
+
+| Selector | Verified in | Result |
+|---|---|---|
+| `#XfcePanelWindow` | `xfce4-panel` `panel/panel-window.c` — the window's `name` property is set to `XfcePanelWindow` | matches |
+| `.xfce4-panel.background` | `panel/panel-base-window.c` adds the `xfce4-panel` style class; `background` is GTK's window class | matches |
+| `.panel-<id>` | `panel/panel-window.c` adds `panel-<id>` as a class | matches |
+| `#<module>-<id>` (`pager-7`, `systray-9`, `xfce4-clipman-plugin-11`, …) | `libxfce4panel/xfce-panel-plugin.c` — `gtk_widget_set_name ("%s-%d", name, unique_id)` | matches; the id tokens in the CSS are rendered from the ids of this installation |
+| `.genmon_plugin` | `xfce4-genmon-plugin` `panel-plugin/main.c` — `gtk_style_context_add_class ("genmon_plugin")` | matches (it is a **class**, not a widget name) |
+| `#whiskermenu-button`, `#clock-button`, `#pulseaudio-button` | plugin-owned widget names inherited from the upstream rice; each plugin's own source sets them | assumed, and the surrounding rules also work through the inherited font/colour on `#XfcePanelWindow` |
+
+The panel position property was verified in the same way: `panel-window.c`
+stores `base_x`/`base_y` (the panel **centre**) and derives the geometry with
+`value = window->base_x - (window_width / 2)`. That is why the values written by
+this repository (507 / 960 / 1413, y = 30) are centres — see
+`docs/visual-specification.md` §2.
+
+## Round 2 — corrections taken from the screenshots
+
+The first implementation followed the upstream project's *description*. The five
+reference screenshots were then measured pixel by pixel
+(`docs/visual-specification.md`) and the following values had to change:
+
+| Area | Before | After (measured) | Why |
+|---|---|---|---|
+| Pill widths @1920 | 600 / 200 / 600 | **690 / 186 / 690** (35.94 % / 9.69 %) | pills span 83.1 % of the screen width in the reference |
+| Pill gaps / margins | 10 / 250 px | **15 / 162 px** | 10 px gaps at 1280 scale to 15 px; the side margin is 108 px = 8.44 % |
+| Icon size | 22 px | **16 px** | every panel glyph measures 12–16 px |
+| Panel outline | 2 px accent border | **no border** | the wallpaper-to-panel transition is one pixel wide on all sides |
+| Corner radius | 8 px | **6 px** | 5 px corner inset |
+| Workspace dots | 8 px | **10 px**, 16 px pitch | measured dot diameter and pitch |
+| Widget order | left: menu + workspaces; centre: clock; right: tray first | left: menu + clock + temperature; centre: dots only; right: CPU/RAM, clipboard, tray, volume | transcription of the screenshot |
+| Temperature widget | not implemented | **`genmon/weather-mon.sh`** | the left pill shows `<thermometer> 13,0°` |
+| Dock | 40 px icons, 4 px gap, transparent theme | **28 px icons, 10 px gap, Matte theme, separator item** | icons measure 27–28 px on a 38 px pitch; the pill is a translucent rounded rectangle |
+
+Two defects were found while doing this and fixed:
+
+1. **Nerd Font glyphs were emitted as literal text when the locale was not
+   UTF-8.** `printf '\U000f0904'` only encodes non-ASCII code points under a
+   UTF-8 locale; under `LANG=C` the panel would have shown `\U000F0904` instead
+   of a moon. The helpers now evaluate the escape under `C.UTF-8`, and the test
+   suite asserts the resulting *bytes* (`f3b0a484`), not the intent.
+2. **Two genmon widgets could not coexist.** Plugin properties were looked up by
+   plugin *type*, so a second `genmon` would have received the CPU/RAM command.
+   Properties are now selected per plugin *variant* (`genmon-cpu-ram`,
+   `genmon-weather`), keyed in `items.conf`.
+
+Shellcheck (all scripts, `-x`) and `py_compile` are clean after the changes, and
+the five pre-existing SC2004 style warnings in `apply-panels.sh` were removed.
+
 ## Design requirements cross-check
 
 | Requirement | Where |
 |---|---|
 | Three independent top panels, left = menu/launcher/workspace, centre = clock only, right = tray/indicators | `config/panel/items.conf`, verified by the panel/plugin checks |
-| Rounded corners / transparency / balanced padding, no oversized elements | `config/gtk/gtk.css.in` (radius, tinted background, 22 px icons in 40 px rows) |
+| Rounded corners / transparency / balanced padding, no oversized elements | `config/gtk/gtk.css.in` (6 px radius, alpha 0.80 tinted fill, no outline, 16 px icons in 40 px rows) — values measured in `docs/visual-specification.md` |
 | Positions computed from real screen dimensions with the upstream formulas | `scripts/apply-panels.sh` (`RICE_GEO_*`), asserted numerically in the tests |
 | Persistence across logout/reboot | written as ordinary `xfce4-panel` xfconf properties (`/position`, `/length`, `/plugin-ids`) — the same properties the settings dialog edits |
 | Widget ids inspected, never assumed | plugin ids read from xfconf and re-used; CSS tokens filled from the ids of this installation (`render-css.sh`) |
 | Dynamic wallpaper colours, offline, graceful on missing/invalid files | `scripts/wallpaper-colors.py` (Pillow only, no network), unit-tested for missing/corrupt images |
 | Toggle for the colour system | `scripts/wal-watcher-toggle.sh` (`on`/`off`/`status`/toggle) |
 | No flicker / no needless restarts | restart only when the colour delta > 1.5 %; verified: unchanged colours never restart the panel |
-| Genmon scripts ported, executable, correct interval, Nerd Font glyphs, no weather | `genmon/cpu-ram-mon.sh`, `config/panel/props/genmon.tsv` (5000 ms) |
+| Genmon scripts executable, correct interval, real UTF-8 Nerd Font glyphs | `genmon/cpu-ram-mon.sh` (5000 ms, `props/genmon-cpu-ram.tsv`), `genmon/weather-mon.sh` (15 min, `props/genmon-weather.tsv`); glyph bytes asserted by the tests |
 | Bottom dock (Plank Reloaded if available) | `scripts/setup-dock.sh` (prefers `plank-reloaded`, falls back to `plank`) |
 | Super shortcut list | 20 bindings in `config/shortcuts/super-keys.tsv`, all covered by validation |
 | Workspaces exist for `Super+1..4` | `xfwm4 /general/workspace_count = 4` + names |

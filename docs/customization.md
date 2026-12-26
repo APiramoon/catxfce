@@ -31,11 +31,11 @@ All scripts accept `--dry-run` and are idempotent.
 
 ```
 RICE_REF_WIDTH=1920      # the width the lengths below refer to
-RICE_LEN_LEFT=600        # left pill, pixels
-RICE_LEN_CENTER=200      # clock pill
-RICE_LEN_RIGHT=600       # right pill
+RICE_LEN_LEFT=690        # left pill, pixels at RICE_REF_WIDTH (1920)
+RICE_LEN_CENTER=186      # workspace-dot pill
+RICE_LEN_RIGHT=690       # right pill
 RICE_PANEL_SIZE=40       # row height
-RICE_ICON_SIZE=22        # fixed icon size
+RICE_ICON_SIZE=16        # fixed icon size (reference glyphs measure 12-16 px)
 RICE_PANEL_TOP=10        # distance to the screen edge
 RICE_PANEL_GAP=10        # gap between the three panels
 ```
@@ -180,5 +180,18 @@ recorded and restored by `uninstall.sh`.
 <click>xfce4-taskmanager</click>   <!-- only if a task manager is installed -->
 ```
 
-Interval: `config/panel/props/genmon.tsv` → `/update-period` = 5000 ms.
+Interval: `config/panel/props/genmon-cpu-ram.tsv` → `/update-period` = 5000 ms.
+
+The left pill has a second genmon widget for the temperature
+(`config/panel/props/genmon-weather.tsv`, 15 min). It only fetches data when a
+location is configured:
+
+```bash
+mkdir -p ~/.config/catxfce
+printf 'LAT=50.1109\nLON=8.6821\n' > ~/.config/catxfce/weather.conf
+```
+
+The file is parsed, never sourced, and nothing but the coordinates leaves the
+machine. Without it the widget shows the thermometer glyph and `--°`; the
+tooltip names the file to create.
 Glyphs need `ttf-firacode-nerd`; without it the numbers still render.

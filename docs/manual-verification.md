@@ -26,14 +26,22 @@ cd catxfce
 
 ## 2. Panel layout — the visual core
 
-- [ ] Three separate floating panels at the **top**; none of them touches the screen edge
-- [ ] Left pill: application menu button, workspace switcher, launchers
-- [ ] Centre pill: clock/date only, horizontally centred on the screen
-- [ ] Right pill: system tray, CPU/RAM readout, clipboard, volume — nothing oversized
-- [ ] Gaps between the pills are equal and look like the reference (± a few pixels)
-- [ ] Corners are rounded and the background is tinted/transparent, not a solid rectangle
-- [ ] Icons are 22 px, rows 40 px, text is not clipped
-- [ ] The clock is centred to the *pixel*: compare with a screenshot or `xfconf-query -c xfce4-panel -p /panels/panel-N/position`
+Compare against `docs/visual-specification.md` §2 and §7 — that is the checklist
+the numbers come from.
+
+- [ ] Three separate floating pills at the **top**, 10 px below the screen edge
+- [ ] Pills span 162…852, 866…1054 and 1068…1758 px on a 1920 px screen
+      (`xfconf-query -c xfce4-panel -p /panels/panel-N/position` shows the
+      *centres*: `x=507`, `x=960`, `x=1413`, `y=30`)
+- [ ] Left pill: moon button, clock reading `15-12 | 23:59` style, temperature
+- [ ] Centre pill: five workspace dots and nothing else
+- [ ] Right pill: `<chip> ▶ nn% │ <ram> ▶ nn%`, clipboard, tray, volume
+- [ ] Gaps between the pills are equal (15 px) and the side margins match (162 px)
+- [ ] Corners are rounded by ~6 px, there is **no** coloured outline, and the
+      wallpaper is visible through the fill (compare a bright and a dark wallpaper)
+- [ ] Icons read as 12–16 px glyphs inside the 40 px row, text is not clipped
+- [ ] The five dots are 10 px wide with a 16 px pitch and the active one is
+      brighter than the others
 - [ ] No panel disappears when a window is maximised on the active workspace (struts work)
 
 ## 3. Persistence
@@ -45,7 +53,8 @@ cd catxfce
 
 ## 4. Panel styling
 
-- [ ] Panel background, borders, active-workspace highlight and menu hover match the reference palette (Catppuccin Mocha)
+- [ ] Panel fill is translucent near-black that takes its tint from the wallpaper; the moon stays pink (#ff6685) while the dots, clipboard, tray and volume icons follow the accent
+- [ ] Hover highlights appear on the widgets (they are a design decision — the screenshots show no hover state)
 - [ ] Your own rules in `~/.config/gtk-3.0/gtk.css` still apply (add `.xfce4-panel { }` outside the markers before the test)
 - [ ] After selecting a different GTK theme the stylesheet is still visible (`scripts/render-css.sh` if not)
 - [ ] Compositing is on; the panels are translucent over a bright wallpaper
@@ -63,9 +72,26 @@ cd catxfce
 - [ ] `pgrep -af wallpaper-watcher.sh` shows exactly one watcher, also after several logins
 - [ ] CPU usage of the watcher is 0.0 % while idle (`top`)
 
+## 5b. Glyphs and temperature
+
+- [ ] Every panel glyph renders as a symbol, not as text such as `\U000f0904`
+      (a non-UTF-8 locale used to cause exactly that; the tests now assert the bytes)
+- [ ] `fc-list | grep -i "fira.*nerd"` finds the FiraCode Nerd Font family
+- [ ] Temperature widget shows `--°` with a tooltip naming
+      `~/.config/catxfce/weather.conf`; after creating that file with `LAT=`/`LON=`
+      it shows a value within ~15 minutes (or restart the panel)
+- [ ] The value uses your locale's decimal separator (comma in de_DE/it_IT)
+
 ## 6. Dock
 
-- [ ] A bottom centred dock is visible, 40 px icons, transparent theme, zoom on hover
+- [ ] A bottom centred dock is visible with 28 px icons on a 38 px pitch and a
+      thin separator after the second launcher
+- [ ] The dock pill is a dark translucent rounded rectangle floating ~19 px
+      above the bottom edge (`theme=Matte`); if the installed Plank build has no
+      Matte theme it falls back to another one — pick the closest in
+      `plank --preferences` and note it
+- [ ] The running indicator under an open application is visible; its colour
+      comes from the Plank theme, not from this repository
 - [ ] Launchers open the expected applications
 - [ ] After logout/reboot the dock starts on its own, exactly once (no double dock)
 - [ ] `gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ position` → `'bottom'`

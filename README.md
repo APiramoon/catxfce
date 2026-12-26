@@ -11,31 +11,34 @@ Mocha GTK theme, YAMIS icons, FiraCode Nerd Font, Whisker Menu, GenMon CPU/RAM
 readout, Plank Reloaded dock.
 
 ```
-┌─ left ─────────────────┐      ┌ centre ┐      ┌─ right ────────────────┐
-│ menu · workspace ·…    │      │ clock  │      │ cpu/ram · tray · vol ·…│
-└────────────────────────┘      └────────┘      └────────────────────────┘
-                          (floating pills, 10 px gaps, 40 px tall)
+┌─ left ─────────────────────┐  ┌─ centre ───┐  ┌─ right ─────────────────────┐
+│ moon · 15-12 | 23:59 · 13° │  │ ● ● ● ●    │  │ cpu/ram · clip · tray · vol │
+└────────────────────────────┘  └────────────┘  └─────────────────────────────┘
+  (three floating pills, 15 px gaps, 40 px tall, no outline)
 ```
 
 ## What it does
 
-* **Layout** — three independent top panels whose positions are computed from
-  the real screen width using the upstream formulas (`x = W/2`,
-  `((W−Cw)/2)−P−(Lw/2)`, `((W+Cw)/2)+P+(Rw/2)`), written as ordinary XFCE panel
-  properties so they survive logout and reboot.
-* **Widgets** — Whisker Menu, workspace switcher and launchers on the left;
-  clock/date only in the centre; GenMon CPU/RAM, system tray, clipboard manager
-  and volume control on the right. Widget ids are read from `xfconf`, never
-  assumed.
-* **Styling** — one managed block in `~/.config/gtk-3.0/gtk.css` with rounded
-  corners, tinted background and Catppuccin colours; your own CSS rules are
-  preserved.
+* **Layout** — three independent top panels measured from the reference
+  screenshots (`docs/visual-specification.md`): 690 / 186 / 690 px wide at
+  1920 px (35.94 % / 9.69 %), 15 px gaps, 162 px side margins, 40 px tall,
+  10 px from the top. Positions are computed from the real screen width and
+  written as ordinary XFCE panel properties, so they survive logout and reboot.
+* **Widgets** — Whisker Menu, clock (`DD-MM | HH:MM`) and the temperature
+  readout on the left; nothing but the workspace dots in the centre; GenMon
+  CPU/RAM, clipboard manager, system tray and volume on the right. Widget ids
+  are read from `xfconf`, never assumed.
+* **Styling** — one managed block in `~/.config/gtk-3.0/gtk.css`: 6 px radius,
+  no outline, translucent fill (alpha 0.80) that lets the wallpaper tint the
+  pills, accent-coloured symbolic icons, 10 px workspace dots on a 16 px pitch.
+  Your own CSS rules are preserved.
 * **Dynamic colours** — a small offline Pillow script samples the current
   wallpaper and rewrites the three panel colours; an event-driven watcher
   follows wallpaper and workspace changes and restarts the panel only when the
   change is visible (> 1.5 %). On/off toggle included.
-* **Dock** — Plank (or Plank Reloaded), bottom, centred, 40 px icons,
-  transparent theme, launchers only for applications that actually exist.
+* **Dock** — Plank (or Plank Reloaded), bottom, centred, 28 px icons on a
+  38 px pitch, separator after the second launcher, launchers only for
+  applications that actually exist.
 * **Shortcuts** — the complete Super-key set (menu, terminal, files, show
   desktop, lock, app finder, window switch, workspaces, move-to-workspace,
   tiling, maximise, close). Existing bindings are never overwritten silently.
@@ -76,6 +79,7 @@ drivers, shells, browsers or unrelated XFCE settings.
 | [docs/installation.md](docs/installation.md) | requirements, dependency list, all installer options, what goes where, uninstall/restore |
 | [docs/customization.md](docs/customization.md) | layout numbers, panel composition, plugin properties, CSS tokens, colour CLI, dock, shortcuts |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | symptom → cause → fix, diagnostics, how to read the validator |
+| [docs/visual-specification.md](docs/visual-specification.md) | every number this rice is built from, measured from the reference screenshots, marked observable vs estimate |
 | [docs/validation-report.md](docs/validation-report.md) | what was tested, how, with what result, and which bugs that found |
 | [docs/manual-verification.md](docs/manual-verification.md) | the checklist for the target machine (real X11 session) |
 
@@ -103,7 +107,8 @@ scripts/xfconf-restore.py  replays the property snapshot
 scripts/xfconf-import.py   imports an xfconf XML channel safely
 scripts/validate.sh       the 60+ check validator behind xfce4-panel-rice-diagnose
 genmon/cpu-ram-mon.sh     CPU/RAM widget
-tests/                    mock-session test harness (103 checks)
+genmon/weather-mon.sh     temperature widget (opt-in location, no network by default)
+tests/                    mock-session test harness (119 checks)
 ```
 
 ## Testing
@@ -114,7 +119,7 @@ tests/run-tests.sh -v     # full output
 ```
 
 The harness needs no X server and touches nothing outside `tests/tmp/`.
-Current status: **103 passed, 0 failed**; see
+Current status: **119 passed, 0 failed**; see
 [docs/validation-report.md](docs/validation-report.md).
 
 ## Credits and licence

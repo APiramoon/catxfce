@@ -10,15 +10,24 @@
 # what the plank and plank-reloaded packages on Arch/CachyOS ship).
 #
 # Position/alignment/animation match the reference screenshot: bottom,
-# horizontally centred, transparent theme, restrained zoom, no window
+# horizontally centred, measured pill fill, restrained zoom, no window
 # previews.
+#
+# Measured on the reference (docs/visual-specification.md §9):
+#   * icons 27-28 px tall, 38 px pitch  -> icon-size 28, gap-size 10
+#   * visible pill 300x47 px, uniform 12 px radius, fill alpha 0.64,
+#     no border, hovering ~19 px above the screen edge
+# Plank derives that fill and the padding from the *theme*; "Matte" is the
+# closest built-in theme (flat translucent dark, no outline).  The reference's
+# own theme is not shipped with the screenshot, so a small difference in pill
+# padding and in the running-indicator colour (#a064c4 measured) is expected.
 position	bottom
 alignment	center
 items-alignment	center
-icon-size	40
-gap-size	4
+icon-size	28
+gap-size	10
 offset	0
-theme	Transparent
+theme	Matte
 hide-mode	intelligent
 lock-items	false
 show-dock-item	false

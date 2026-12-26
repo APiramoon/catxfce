@@ -220,6 +220,18 @@ else
     fails "genmon command missing or not executable (${genmon_cmd:-unset})"
 fi
 
+weather_cmd=$(xfconf_get "$RICE_CHANNEL_PANEL" "/plugins/plugin-${PLUG_GENMON_WEATHER:-0}/command" 2>/dev/null || true)
+if [ -n "$weather_cmd" ] && [ -x "$weather_cmd" ]; then
+    pass "temperature genmon executable: $weather_cmd"
+    if grep -q '<txt>' <<<"$(timeout 10 "$weather_cmd" 2>/dev/null || true)"; then
+        pass "temperature genmon emits valid markup"
+    else
+        fails "temperature genmon produced no <txt> element"
+    fi
+else
+    fails "temperature genmon missing or not executable (${weather_cmd:-unset})"
+fi
+
 clock_format=$(xfconf_get "$RICE_CHANNEL_PANEL" "/plugins/plugin-${PLUG_CLOCK:-0}/digital-time-format" 2>/dev/null || true)
 if [ -n "$clock_format" ]; then
     pass "clock format: $clock_format"
