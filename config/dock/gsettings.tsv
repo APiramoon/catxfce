@@ -1,31 +1,39 @@
-# Plank / Plank Reloaded dock preferences
+# Plank Reloaded dock preferences
 # ---------------------------------------------------------------------------
 # key<TAB>value
 #
 # Applied with:
 #   gsettings set net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ <key> <value>
 #
-# Key names and enum nicks are taken from Plank's GSettings schema
-# (data/net.launchpad.plank.gschema.xml, used since Plank 0.11.0 — this is
-# what the plank and plank-reloaded packages on Arch/CachyOS ship).
+# Every key below was checked against the real schema shipped by Plank Reloaded
+# (upstream data/net.launchpad.plank.gschema.xml, fetched 2026-12-26):
+#   position (GtkPositionType), alignment/items-alignment (GtkAlignType),
+#   icon-size (16..128), offset (-100..100), theme (string),
+#   hide-mode (PlankHideType), lock-items, show-dock-item, tooltips-enabled,
+#   zoom-enabled, zoom-percent (100..400), previews-enabled, pressure-reveal,
+#   auto-pinning, current-workspace-only.
 #
-# Position/alignment/animation match the reference screenshot: bottom,
-# horizontally centred, measured pill fill, restrained zoom, no window
-# previews.
+# `gap-size` is NOT in this table: it means "the size of the gap between the
+# dock and the screen edge" (Reloaded), so scripts/setup-dock.sh sets it
+# variant-aware -- 19 px on Plank Reloaded, 0 on classic/unknown builds.
+#
+# Position/alignment/animation reproduce the reference screenshot: bottom,
+# horizontally centred, restrained zoom, no window previews.
 #
 # Measured on the reference (docs/visual-specification.md §9):
-#   * icons 27-28 px tall, 38 px pitch  -> icon-size 28, gap-size 10
-#   * visible pill 300x47 px, uniform 12 px radius, fill alpha 0.64,
-#     no border, hovering ~19 px above the screen edge
-# Plank derives that fill and the padding from the *theme*; "Matte" is the
-# closest built-in theme (flat translucent dark, no outline).  The reference's
-# own theme is not shipped with the screenshot, so a small difference in pill
-# padding and in the running-indicator colour (#a064c4 measured) is expected.
+#   * icons ~27-28 px with a 38 px pitch          -> icon-size 28   (measured)
+#   * pill is visually detached from the bottom   -> gap-size 19    (choice:
+#     every capture crops the desktop below the icons, so the reference's
+#     true offset is unknown; 0 = flush, see --gap-size)
+# Estimates (not measurable from a static screenshot):
+#   * zoom-percent 140  (hover magnification is not visible in the capture)
+#   * theme Matte       (closest built-in flat translucent dark fill; the
+#                        reference's own theme is not shipped with it, so pill
+#                        padding and the running-dot colour will differ)
 position	bottom
 alignment	center
 items-alignment	center
 icon-size	28
-gap-size	10
 offset	0
 theme	Matte
 hide-mode	intelligent

@@ -1,183 +1,223 @@
 # Validation report
 
-**Version:** 1.0.0
-**Date:** 2025-12-26
-**Target:** CachyOS / Arch Linux, XFCE 4.20, Xfwm4, X11, 1920×1080, single monitor
+**Date:** 2026-12-26
+**Code under test:** commit `d9eb2bc` on branch `arena/afb9099c-catxfce`
+(based on `8e4fbe0`, which merged PR #2)
+**Report status:** A and B complete, **C not performed** — see below.
 
-## Executive summary
+This report exists to answer one question honestly: *what has actually been
+verified, and what has only been assumed?*
 
-The implementation is complete and validated as far as it can be without the
-target machine: **119 automated checks pass** in a mock-session harness that
-runs the real `install.sh`, `uninstall.sh`, `restore-backup.sh` and
-`validate.sh`, plus static analysis of every script (syntax, `shellcheck`
-`-S info` with source tracking, `py_compile`).
+The project's rule is simple and applies to every line below:
 
-**No claim is made that the desktop is already configured.** The installer has
-not been executed on the target CachyOS machine in an X11 session with a real
-`xfce4-panel` — that environment is not available here. Everything that
-requires a real panel, a real `xfconfd`, a real window manager, a real GTK
-theme or a real GPU is listed in
-[manual-verification.md](manual-verification.md) and must be verified there.
+> A mock test is not a desktop test. A generated configuration is not a working
+> configuration. A configured theme name is not an installed theme.
 
-## Environment used for validation
+Everything in this repository was validated inside a container that has **no X
+server, no XFCE, no `xfconf-query`, no `plank` and no `gsettings`**. Therefore:
 
-| | |
-|---|---|
-| Sandbox | Debian 12 container, no X server, no `xfce4-panel`, no `xfconf-query`, no `gsettings` schema for Plank |
-| Reference sources | upstream `zFlowy/xfce4-panel-rice` (clone), `xfce4-panel` 4.20.0, `xfconf` 4.20.0, `xfwm4` 4.20.0, `xfce4-settings` 4.20.0, `xfce4-whiskermenu-plugin` 2.9.2, `xfce4-genmon-plugin`, `xfce4-clipman-plugin`, `xfce4-pulseaudio-plugin`, `plank` sources — used to verify every property name, enum value, schema path and plugin key against the code that consumes them |
-| Mocks | `tests/mock-bin/`: `xfconf-query`, `gsettings` (Plank schema), `xfce4-panel`, `plank`, `xprop`, `xrandr`, `xdpyinfo`, `pgrep`, `pkill`, `fc-list`, `notify-send`, `xdg-mime`, `pacman`, `sudo`, `setsid` |
-| Real components | bash 5.2, `awk`, `sed`, `grep`, `flock`, `install`, GNU coreutils, Python 3 + Pillow 13 (for the colour algorithm) |
+* no claim about the *appearance* of the rice is made anywhere in this report,
+* no claim about panel/dock behaviour on a real X11 session is made,
+* section **C** is empty and says so.
 
-## Static analysis
+---
 
-| Check | Result |
-|---|---|
-| `bash -n` on `install.sh`, `uninstall.sh`, `restore-backup.sh`, `lib/common.sh`, all 9 `scripts/*.sh`, `genmon/*.sh`, `tests/run-tests.sh` | pass |
-| `shellcheck -x -P scripts -P genmon -P tests -P . -S info` on the same set | **0 findings** |
-| `python3 -m py_compile` on `wallpaper-colors.py`, `xfconf-restore.py`, `xfconf-import.py`, and the two mock tools | pass |
-| autostart templates: `[Desktop Entry]`, `Exec=`, `Type=Application` present | pass |
-| all file modes: entry points and helpers executable, data files `0644` | pass |
+## How to read this report
 
-## Automated behaviour tests (`tests/run-tests.sh`)
+| section | what it contains | what it can prove | what it cannot prove |
+| --- | --- | --- | --- |
+| **A. Automated static tests** | syntax checks, schema/dependency audits, live `verify-desktop.sh` run | the code parses, contains what it claims, and the diagnostic tool behaves | that the code does the right thing at runtime |
+| **B. Mock-session tests** | `tests/run-tests.sh` with mocked `xfconf-query`, `gsettings`, `pacman`, `plank`, `pgrep`, `xfce4-panel`, `xdpyinfo` | the scripts write the intended values into an *empty* environment, survive a second run, and undo themselves | that a real panel or dock renders, or that a real package is installed |
+| **C. Actual XFCE/X11 desktop tests** | would be run on the CachyOS laptop | that the desktop works and looks right | — |
 
-Run with `tests/run-tests.sh` (add `-v` for full output). Last run:
-**119 passed, 0 failed.**
+Nothing from A or B is presented as evidence for C.
 
-### Unit level
+---
 
-| Area | Checks |
-|---|---|
-| `xfconf-import.py` | nested XML imported with correct types, arrays re-created, `--reset` removes stale keys |
-| `xfconf-restore.py` | `present` values restored, `absent` values removed, idempotent re-run, `--dry-run` does not touch the store |
-| `render-css.sh` | first render, byte-identical second and third render, exactly one managed block, user rules preserved, no unrendered `@TOKEN@` |
-| `genmon/cpu-ram-mon.sh` | exit 0, valid genmon markup, contains a RAM readout |
-| `wallpaper-colors.py` | exit 2 + Catppuccin defaults without a wallpaper; accent derived from a synthetic wallpaper (`#a6e3a1` out of a green image); corrupt image → warning + defaults, exit 0; refuses to invent a stylesheet (exit 3) and stops when colours are already current |
+## Environment
 
-### Integration level — fresh system
+| item | value |
+| --- | --- |
+| validation host | Debian GNU/Linux 12 (bookworm) container, kernel 6.1.158 |
+| display server | **none** — no X server, no Wayland, `Xvfb` not installed |
+| XFCE | **not installed** (`xfce4-panel`, `xfconf-query` absent) |
+| Plank / Plank Reloaded | **not installed** (`plank`, `gsettings` absent) |
+| shellcheck | **not installed** — linting could not be run (§A4) |
+| Python | 3.11.2 |
+| Pillow | 13.0.0 (installed in a throw-away venv for the colour tests) |
+| fontconfig | **not installed** (`fc-list` absent) |
+| test Python for the suite | `/tmp/venv/bin/python` via `TEST_PYTHON` |
+| target machine | CachyOS, XFCE 4.20, X11, 1920 × 1080 (not reachable from here) |
 
-| Area | Checks |
-|---|---|
-| install | exit 0, payload + four wrapper symlinks installed, backup directory created, state file written |
-| panels | 3 active panels, positions `x=507/960/1413` (panel *centres*, see `docs/visual-specification.md` §2), `y=30`, lengths `35.94 %` / `9.69 %` (= 690/186 px at 1920), size 40, icon size 16, dark mode on |
-| plugins | whiskermenu, clock, two genmon widgets, systray, pager modules configured; left pill holds menu + clock + temperature (3 plugins), centre pill holds the workspace switcher only, right pill order is `genmon → clipman → systray → pulseaudio`; the CPU/RAM genmon points at `cpu-ram-mon.sh`, the temperature genmon at `weather-mon.sh` |
-| stylesheet | managed block present, `@define-color panel-accent-color` rendered, pill has `border: none` and `border-radius: 6px`, pager dots are 10 px, clipboard icon keeps its accent tint |
-| colours | autostart entry installed |
-| shortcuts | `Super+E`→`thunar`, bare `Super`→`xfce4-popup-whiskermenu`, `Super+Left`→`tile_left_key`, `Super+D`→`show_desktop_key`, 4 workspaces named 1–4 |
-| dock | launchers written, icon size 28, position bottom |
-| idempotency | second install: exit 0, same panel set, same panel ids, byte-identical stylesheet, still exactly one managed block |
-| dry run | exit 0 and *zero* changes to any xfconf property |
-| validation | `validate.sh` exit 0 |
-| uninstall | exit 0, panels back to the pre-install state, stylesheet removed (it did not exist before), autostart + payload + wrappers + dock launchers removed, state archived, backups kept |
+The absence of XFCE is not a nuisance to be worked around: it is the reason
+section C cannot be filled in.
 
-### Integration level — next to an existing panel setup
+---
 
-Stock configuration: one bottom panel with a clock, `gtk.css` with user rules, `Super+E` already bound, theme `Adwaita`.
+## A. Automated static tests
 
-| Area | Checks |
-|---|---|
-| install over it | exit 0, three rice panels active, stock panel properties (`position`, `plugin-ids`) recorded before being changed, user `gtk.css` rules kept next to the managed block, forced shortcut override recorded |
-| re-install | exit 0 |
-| uninstall | exit 0, stock panel active again with its original `position`, `size` and `plugin-ids`, original `Super+E` binding restored, original theme restored, `gtk.css` byte-identical to the pre-install version |
-| restore-backup | `--list` works, `--latest` re-applies the XML channels and re-creates the three-panel layout |
+| # | check | command | result |
+| --- | --- | --- | --- |
+| A1 | every shell script parses | `bash -n` over `install.sh`, `uninstall.sh`, `restore-backup.sh`, `lib/common.sh`, `scripts/*.sh`, `genmon/*.sh`, `tests/run-tests.sh` | **pass** (13 files, 0 errors) |
+| A2 | every Python file compiles | `python3 -m py_compile scripts/*.py tools/*.py tests/mock-bin/gsettings tests/mock-bin/xfconf-query` | **pass** (0 errors) |
+| A3 | no unrendered template tokens | asserted inside the suite (`@[A-Z_]+@` in the rendered CSS) | **pass** |
+| A4 | shell lint | `shellcheck` | **not run — tool missing**; this is a real gap, not a pass |
+| A5 | GSettings key names | compared with the schema shipped by Plank Reloaded (`data/net.launchpad.plank.gschema.xml`, fetched 2026-12-26) | **pass** — every key in `config/dock/gsettings.tsv` exists: `position`, `alignment`, `items-alignment`, `icon-size` (16–128), `offset` (−100…100), `theme`, `hide-mode`, `lock-items`, `show-dock-item`, `tooltips-enabled`, `zoom-enabled`, `zoom-percent` (100–400), `previews-enabled`, `pressure-reveal`, `auto-pinning`, `current-workspace-only`, `gap-size` (0–200, “the size of the gap between the dock and the screen edge”) |
+| A6 | theme/icon install paths | compared with the AUR PKGBUILDs (`catppuccin-gtk-theme-mocha`, `yamis-icon-theme-git`) | **pass** — themes install to `/usr/share/themes/catppuccin-mocha-<accent>-standard+default`, icons to `/usr/share/icons/yet-another-monochrome-icon-set`; both are what `install.sh` / `apply-theme.sh` look for |
+| A7 | font package name | `ttf-firacode-nerd` exists in Arch `extra` (3.5.1-2, group `nerd-fonts`) | **pass** |
+| A8 | XFCE CSS selectors | selector names checked against the 4.20 widget tree (`#XfcePanelWindow`, `.xfce4-panel.background`, `#ID_PAGER` …) | **pass** (see §A-notes) |
+| A9 | reference measurements reproducible | `tools/measure-reference.py` re-derives §2–§6 of `visual-specification.md` from the captures | **pass** (α 0.80, base `#080e15`, 3 pills, 460/124/460, radius 6, 7 dock items, pitch 38) |
 
-## GTK selector verification (against the 4.20 sources)
+**A-notes.** A8 is a *name* check: it proves the selectors exist in the panel's
+widget tree, not that GTK applies them on your machine with your theme. A5/A6/A7
+are *audits of external facts*: they verify the identifiers the scripts use, not
+that those packages are installed.
 
-Every selector in the managed block was checked against the sources of the
-components it targets, not against documentation:
+---
 
-| Selector | Verified in | Result |
-|---|---|---|
-| `#XfcePanelWindow` | `xfce4-panel` `panel/panel-window.c` — the window's `name` property is set to `XfcePanelWindow` | matches |
-| `.xfce4-panel.background` | `panel/panel-base-window.c` adds the `xfce4-panel` style class; `background` is GTK's window class | matches |
-| `.panel-<id>` | `panel/panel-window.c` adds `panel-<id>` as a class | matches |
-| `#<module>-<id>` (`pager-7`, `systray-9`, `xfce4-clipman-plugin-11`, …) | `libxfce4panel/xfce-panel-plugin.c` — `gtk_widget_set_name ("%s-%d", name, unique_id)` | matches; the id tokens in the CSS are rendered from the ids of this installation |
-| `.genmon_plugin` | `xfce4-genmon-plugin` `panel-plugin/main.c` — `gtk_style_context_add_class ("genmon_plugin")` | matches (it is a **class**, not a widget name) |
-| `#whiskermenu-button`, `#clock-button`, `#pulseaudio-button` | plugin-owned widget names inherited from the upstream rice; each plugin's own source sets them | assumed, and the surrounding rules also work through the inherited font/colour on `#XfcePanelWindow` |
+## B. Mock-session tests
 
-The panel position property was verified in the same way: `panel-window.c`
-stores `base_x`/`base_y` (the panel **centre**) and derives the geometry with
-`value = window->base_x - (window_width / 2)`. That is why the values written by
-this repository (507 / 960 / 1413, y = 30) are centres — see
-`docs/visual-specification.md` §2.
+`tests/run-tests.sh` builds a throw-away `$HOME`, a mock `PATH` and an empty
+xfconf/gsettings store, then runs the real installer and the real helper
+scripts against it.
 
-## Round 2 — corrections taken from the screenshots
+**Result: 143 checks passed, 0 failed** (18 groups).
 
-The first implementation followed the upstream project's *description*. The five
-reference screenshots were then measured pixel by pixel
-(`docs/visual-specification.md`) and the following values had to change:
+| group | what it exercises |
+| --- | --- |
+| Unit: `xfconf-import.py` / `xfconf-restore.py` | XML → xfconf import, snapshot replay, absent-property handling, idempotent restore |
+| Unit: `render-css.sh` | widget-id substitution, colour block, missing-wallpaper behaviour |
+| Unit: Nerd Font glyphs | the glyphs used in the config exist in the documented Unicode planes |
+| Unit: genmon scripts | CPU/RAM and temperature scripts emit well-formed genmon markup and never fail |
+| Unit: `wallpaper-colors.py` | accent derived from a synthetic wallpaper, corrupt image → defaults + exit 0, unchanged colours → no panel restart |
+| Unit: `setup-dock.sh --dock-variant classic` | classic Plank is **reported**, gap stays 0, upgrade path printed, variant recorded |
+| Unit: `setup-dock.sh --dock-variant reloaded` | gap 19, theme Matte, bottom+centre, variant recorded |
+| Unit: `setup-dock.sh` auto-detection | detection through `pacman -Qq` and the Reloaded-only `anchor-docklets` key |
+| Unit: `verify-desktop.sh` | prints PASS/WARNING/FAIL, exits 0/1 accordingly, **writes nothing** (md5 of both stores unchanged), contains no write/install/network command |
+| Integration: install on a stock XFCE | geometry, three panels, widget order, stylesheet, autostart, dock keys, shortcuts, five workspaces |
+| Integration: idempotency | a second install changes no value and no file hash |
+| Integration: validation | `validate.sh` exit code after a good install |
+| Integration: dry run | `--dry-run` changes nothing |
+| Integration: uninstall | panel, shortcuts, theme, stylesheet, dock launchers all restored |
+| Integration: coexistence | install/uninstall next to an existing panel setup preserves the original panels and `Super+E` |
+| Integration: `restore-backup.sh` | restores the panel layout from the XML backup |
 
-| Area | Before | After (measured) | Why |
-|---|---|---|---|
-| Pill widths @1920 | 600 / 200 / 600 | **690 / 186 / 690** (35.94 % / 9.69 %) | pills span 83.1 % of the screen width in the reference |
-| Pill gaps / margins | 10 / 250 px | **15 / 162 px** | 10 px gaps at 1280 scale to 15 px; the side margin is 108 px = 8.44 % |
-| Icon size | 22 px | **16 px** | every panel glyph measures 12–16 px |
-| Panel outline | 2 px accent border | **no border** | the wallpaper-to-panel transition is one pixel wide on all sides |
-| Corner radius | 8 px | **6 px** | 5 px corner inset |
-| Workspace dots | 8 px | **10 px**, 16 px pitch | measured dot diameter and pitch |
-| Widget order | left: menu + workspaces; centre: clock; right: tray first | left: menu + clock + temperature; centre: dots only; right: CPU/RAM, clipboard, tray, volume | transcription of the screenshot |
-| Temperature widget | not implemented | **`genmon/weather-mon.sh`** | the left pill shows `<thermometer> 13,0°` |
-| Dock | 40 px icons, 4 px gap, transparent theme | **28 px icons, 10 px gap, Matte theme, separator item** | icons measure 27–28 px on a 38 px pitch; the pill is a translucent rounded rectangle |
+**Smoke test of the new diagnostic tool in this container.**
 
-Two defects were found while doing this and fixed:
+```
+./scripts/verify-desktop.sh --no-color        → exit 1
+4 PASS · 13 WARNING · 8 FAIL · 2 SKIP
+```
 
-1. **Nerd Font glyphs were emitted as literal text when the locale was not
-   UTF-8.** `printf '\U000f0904'` only encodes non-ASCII code points under a
-   UTF-8 locale; under `LANG=C` the panel would have shown `\U000F0904` instead
-   of a moon. The helpers now evaluate the escape under `C.UTF-8`, and the test
-   suite asserts the resulting *bytes* (`f3b0a484`), not the intent.
-2. **Two genmon widgets could not coexist.** Plugin properties were looked up by
-   plugin *type*, so a second `genmon` would have received the CPU/RAM command.
-   Properties are now selected per plugin *variant* (`genmon-cpu-ram`,
-   `genmon-weather`), keyed in `items.conf`.
+The 8 failures are the *correct* answer on a machine without XFCE (no X11
+session, `xfce4-panel` missing, no `xfconf-query`, no stylesheet, Pillow
+missing, genmon scripts not installed). A diagnostic that reported PASS here
+would be lying; the suite asserts the tool's read-only property by hashing the
+mocked stores before and after it runs.
 
-Shellcheck (all scripts, `-x`) and `py_compile` are clean after the changes, and
-the five pre-existing SC2004 style warnings in `apply-panels.sh` were removed.
+**What B does not prove** — all of these remain unproven until section C is
+filled in:
 
-## Design requirements cross-check
+* that `xfce4-panel` accepts the imported values and renders three pills,
+* that the GTK stylesheet matches the real widget tree of *this* panel build,
+* that Plank Reloaded starts, keeps the 19 px gap and shows the dock,
+* that the theme, icon theme and font are actually installed and picked up,
+* that the genmon plugins run and show numbers instead of `(null)`,
+* that the wallpaper watcher re-colours anything,
+* that the result looks like the reference.
 
-| Requirement | Where |
-|---|---|
-| Three independent top panels, left = menu/launcher/workspace, centre = clock only, right = tray/indicators | `config/panel/items.conf`, verified by the panel/plugin checks |
-| Rounded corners / transparency / balanced padding, no oversized elements | `config/gtk/gtk.css.in` (6 px radius, alpha 0.80 tinted fill, no outline, 16 px icons in 40 px rows) — values measured in `docs/visual-specification.md` |
-| Positions computed from real screen dimensions with the upstream formulas | `scripts/apply-panels.sh` (`RICE_GEO_*`), asserted numerically in the tests |
-| Persistence across logout/reboot | written as ordinary `xfce4-panel` xfconf properties (`/position`, `/length`, `/plugin-ids`) — the same properties the settings dialog edits |
-| Widget ids inspected, never assumed | plugin ids read from xfconf and re-used; CSS tokens filled from the ids of this installation (`render-css.sh`) |
-| Dynamic wallpaper colours, offline, graceful on missing/invalid files | `scripts/wallpaper-colors.py` (Pillow only, no network), unit-tested for missing/corrupt images |
-| Toggle for the colour system | `scripts/wal-watcher-toggle.sh` (`on`/`off`/`status`/toggle) |
-| No flicker / no needless restarts | restart only when the colour delta > 1.5 %; verified: unchanged colours never restart the panel |
-| Genmon scripts executable, correct interval, real UTF-8 Nerd Font glyphs | `genmon/cpu-ram-mon.sh` (5000 ms, `props/genmon-cpu-ram.tsv`), `genmon/weather-mon.sh` (15 min, `props/genmon-weather.tsv`); glyph bytes asserted by the tests |
-| Bottom dock (Plank Reloaded if available) | `scripts/setup-dock.sh` (prefers `plank-reloaded`, falls back to `plank`) |
-| Super shortcut list | 20 bindings in `config/shortcuts/super-keys.tsv`, all covered by validation |
-| Workspaces exist for `Super+1..4` | `xfwm4 /general/workspace_count = 4` + names |
-| Conflict handling, no duplicates | `apply-shortcuts.sh` refuses to overwrite unless `--force`, records previous values |
-| Installer: idempotent, reversible, backup-first, non-destructive | verified by the idempotency, dry-run and uninstall scenarios |
-| Uninstaller removes only project artefacts | verified: user CSS, user shortcuts, stock panel, theme all restored |
-| Restore-backup script | verified |
-| Docs: installation, customization, troubleshooting, dependency list | `docs/installation.md`, `docs/customization.md`, `docs/troubleshooting.md`, dependency table in `installation.md` §4 |
-| Scope limits respected | no network/DNS/firewall, browser, shell, bootloader, driver, display-manager, package-manager-policy or unrelated XFCE settings are read or written anywhere in the code |
+---
 
-## Bugs found and fixed during validation
+## C. Actual XFCE/X11 desktop tests
 
-These were real defects caught by the harness, not hypotheticals:
+**Status: not performed. No X server, no XFCE, no Plank, no fontconfig in the
+validation environment.**
 
-1. **Infinite loop on process substitution.** `while read … < <(grep …)` re-opens
-   the substitution on every iteration, so the first line was processed
-   forever (`apply-shortcuts.sh`, `validate.sh`). The redirect now belongs to
-   the `done`.
-2. **`xfconf-import.py` ignored the channel name** of the file it imported
-   (it used the file name only), silently writing into a wrong channel.
-3. **Stylesheet grew on every run.** The managed block started below the file
-   header, so each render appended a second copy of that header. The markers
-   now bracket the complete block; three consecutive renders are byte-identical.
-4. **`xfconf-import.py` / restore path** created a channel property with the
-   wrong type when the XML used `type="empty"` containers — fixed to create
-   parents implicitly.
-5. **Non-executable entry points** (`install.sh`, `scripts/*`) — would have
-   failed with `Permission denied` on the target; file modes fixed.
+Nothing in this repository has ever been observed running on a real XFCE
+desktop. The following table is therefore entirely "not executed"; it is the
+work list for the laptop, not a result.
 
-## Not verifiable here (see [manual-verification.md](manual-verification.md))
+| # | test | status |
+| --- | --- | --- |
+| C1 | `./scripts/verify-desktop.sh` reports PASS on CachyOS | **not executed** |
+| C2 | three pills appear, 40 px tall, 10 px from the top edge | **not executed** |
+| C3 | pill widths 690/186/690 px at 1920 with 15 px gaps and 162 px margins | **not executed** |
+| C4 | content alignment: left start, centre centred, right end | **not executed** |
+| C5 | 6 px radius, α 0.80 fill, no border, no shadow | **not executed** |
+| C6 | clock shows `DD-MM | HH:MM` with the calendar glyph, comma decimals | **not executed** |
+| C7 | five workspace dots, ⌀10, pitch 16, 4th active | **not executed** |
+| C8 | CPU/RAM readout shows glyphs + arrows + percentages, no tofu boxes | **not executed** |
+| C9 | clipboard / tray / volume icons render and are accent-tinted | **not executed** |
+| C10 | Plank Reloaded starts, 7 items, separator after item 2, 19 px gap | **not executed** |
+| C11 | dock hover zoom and hide behaviour | **not executed** |
+| C12 | wallpaper change re-colours the panel (accent follows the wallpaper) | **not executed** |
+| C13 | `Super` shortcuts and five workspaces | **not executed** |
+| C14 | `uninstall.sh` restores the previous desktop | **not executed** |
+| C15 | visual comparison with the reference screenshots | **not executed** |
 
-Real panel rendering (rounded corners, transparency, spacing), real key grabs,
-real plank window, real theme/icon resolution, real wallpaper decoding with
-`python-pillow` from the Arch package, behaviour of `xfconfd` when the panel
-channel is rewritten, and the visual resemblance to the reference screenshot.
+How to run it (from `docs/manual-verification.md`):
+
+```bash
+./scripts/verify-desktop.sh            # C1 — read-only, prints PASS/FAIL
+./install.sh                           # C2–C13
+./uninstall.sh                         # C14
+# then walk through docs/manual-verification.md for C15
+```
+
+`verify-desktop.sh` covers the whole required checklist in ~40 individual
+checks (distro, XFCE version, X11,
+session, `xfconfd`, panel process, panel count, plugin availability, GTK CSS,
+GTK theme, icon theme, font, Plank executable + process, dock variant, dock
+geometry, wallpaper watcher, Python deps, genmon scripts, shortcuts, backups).
+It collects **evidence**; it does not judge the look.
+
+---
+
+## Bugs found and fixed during this round
+
+| # | bug | effect | fix |
+| --- | --- | --- | --- |
+| 1 | the rice created **4** workspaces while the reference shows **5** dots | the pager showed a four-dot row — a visible proportion error | `config/shortcuts/workspaces.conf` → 5, `Super+5` / `Super+Shift+5` bindings added, tests assert 5 |
+| 2 | `setup-dock.sh` failed when run on its own (state directory missing, `set -e` abort) | `./scripts/setup-dock.sh` did nothing when invoked as documented | the script now creates its state directory itself; covered by three new test groups |
+| 3 | dock *float offset* was documented as a measurement (19 px) | a fabricated measurement — every capture crops the desktop below the dock | documented as a deliberate choice everywhere (`--gap-size 0` = flush) |
+| 4 | default panel base colour was Catppuccin `base` (`#1e1e2e`) | without a wallpaper the panel was noticeably lighter than the reference | `#090e15`, the value fitted from the captures |
+| 5 | the layout docs claimed a 1280 × 1024 desktop | the captures are 1280 × 1105 *including a captions bar*; the desktop is cropped | §1 of the visual specification states the real capture size and scales on width only |
+| 6 | theme/icon detection accepted any directory with a matching name | a *name* was treated as proof of installation | `apply-theme.sh` now requires `gtk-3.0/gtk.css` / `index.theme` and reports the resolved directory |
+| 7 | the installer would have been able to install classic `plank` | classic Plank cannot reproduce the reference | only `plank-reloaded` / `plank-reloaded-git` are installed; classic is reported with an upgrade path |
+
+---
+
+## Known limitations
+
+1. **No real-machine evidence.** Section C is empty by construction.
+2. **`shellcheck` was not available**, so A1 (`bash -n`) is the only shell lint.
+3. **Measurements are limited by the captures**: the desktop's bottom edge is
+   cropped in all five screenshots, so the dock offset, the vertical scale and
+   any bottom margin are unmeasurable (see `visual-specification.md` §7).
+4. **Plank Reloaded is AUR/Chaotic-AUR only.** If neither repository offers it,
+   the installer skips the dock and says so; it never substitutes.
+5. **YAMIS is a Plasma icon theme.** It covers the applications it covers; GTK
+   applications may fall back to hicolor icons. This is a visual difference,
+   not an installation error.
+6. **`catppuccin-gtk-theme-mocha` is AUR-only** and its upstream repository was
+   archived in June 2024; the package still builds, but it will not receive
+   updates.
+7. **Status-tray tinting only reaches symbolic icons.** Applications that draw
+   their own colours keep them.
+8. **The second (vertical) dock in the reference is not implemented** — a
+   documented scope decision (`visual-specification.md` §6.2).
+
+---
+
+## What a PASS will mean after section C is filled in
+
+A `verify-desktop.sh` PASS plus a completed `manual-verification.md` means:
+the packages are present, the session is X11/`xfconfd`-backed, three panels are
+configured with the intended plugins, the stylesheet/theme/icons/font resolve
+to real directories, the dock runs in the expected variant, the colour watcher
+runs, and the visual pass matches — *for that machine, on that day*.
+
+It will never mean "pixel-perfect". The reference screenshots are 1280 px wide
+and partially cropped; the target is 1920 × 1080, and the details that cannot
+be measured (font weight, dock theme, animation timing) are documented as
+estimates rather than presented as facts.

@@ -37,11 +37,11 @@ panel layout itself is already live when the installer finishes.
 | 4 | Timestamped backup of every file and every xfconf property it will touch |
 | 5 | Copy the payload to `~/.local/share/xfce4-panel-rice/`, link four commands into `~/.local/bin/` |
 | 6 | GTK theme / icon theme / compositing (only if available, otherwise a note) |
-| 7 | Three top panels + 14 plugins, positions computed from the real screen width |
+| 7 | Three top panels, 13 items (8 widgets + 5 transparent spacers), positions computed from the real screen width |
 | 8 | Panel stylesheet in `~/.config/gtk-3.0/gtk.css` (managed block, your own rules stay untouched) |
 | 9 | First run of the wallpaper colour system + autostart entry |
-| 10 | Workspaces + Super-key shortcuts (never overrides an existing binding unless you pass `--force-shortcuts`) |
-| 11 | Plank dock: launchers, preferences, autostart |
+| 10 | Five workspaces + Super-key shortcuts (never overrides an existing binding unless you pass `--force-shortcuts`) |
+| 11 | Plank **Reloaded** dock: variant detection, launchers, preferences, gap, autostart (skipped with a note if only classic Plank is installed) |
 | 12 | `xfce4-panel --restart`, colour watcher start, state written to `~/.local/state/xfce4-panel-rice/install.env` |
 | 13 | `scripts/validate.sh` — the installer exits with its exit code |
 
@@ -115,12 +115,82 @@ plugins, nothing extra is needed for those.
 
 | Package | Why | Source |
 |---------|-----|--------|
-| `plank-reloaded` | the dock from the reference screenshot (Plank Reloaded) | AUR, binary is called `plank` |
-| `plank` | classic Plank, works with the same configuration | `extra` |
-| `catppuccin-gtk-theme-git` or `catppuccin-gtk-theme-mocha` | Catppuccin Mocha GTK theme | AUR |
-| `yamis-icon-theme-git` | YAMIS icon set from the reference | AUR |
+| `plank-reloaded` | the dock from the reference screenshot (Plank Reloaded); binary is called `plank` | AUR, also in Chaotic-AUR |
+| `plank-reloaded-git` | same dock, git build (Chaotic-AUR carries this one) | AUR / Chaotic-AUR |
+| `catppuccin-gtk-theme-mocha` | Catppuccin Mocha GTK theme | AUR, upstream archived 2024-06 |
+| `colloid-catppuccin-gtk-theme-git` | alternative Catppuccin-Mocha-flavoured GTK theme | AUR |
+| `yamis-icon-theme-git` | YAMIS ("Yet Another Monochrome Icon Set") icon theme from the reference | AUR |
 | `bibata-cursor-theme` | cursor theme that matches the screenshot | AUR |
 | `libnotify` | `notify-send` for the colour watcher's messages | `extra` |
+
+**Classic `plank` is deliberately *not* used.** It is in `extra` and takes the
+same configuration, but it cannot reproduce the reference dock: it interprets
+`gap-size` differently, has no `anchor-docklets` and ships no `Minimal` theme.
+The installer therefore only ever installs `plank-reloaded` /
+`plank-reloaded-git`, reports classic Plank when it finds it, and prints the
+upgrade path (`sudo pacman -Rns plank && yay -S plank-reloaded`) instead of
+silently swapping your dock. The two packages conflict; installing both is
+impossible.
+
+### 4.1 The dock — package, executable, verification
+
+| fact | value |
+| --- | --- |
+| AUR packages | `plank-reloaded`, `plank-reloaded-git` (`provides`/`conflicts` `plank`) |
+| executable | **`plank`** — the Reloaded build keeps the original name, so `command -v plank` says nothing about which one you have |
+| GSettings schema | `net.launchpad.plank.dock.settings`, path `/net/launchpad/plank/docks/dock1/` (same schema ids as classic Plank) |
+| how the rice tells them apart | `pacman -Qq plank-reloaded`, the Reloaded-only `anchor-docklets` key, the shipped `Minimal` theme |
+| dependencies | `glib2` (gsettings), `gtk3`, `libgee`, `bamf`, `libx11`, `json-glib` — pulled in by the package |
+
+```bash
+# exists?        (this is the only reliable check)
+pacman -Qq plank-reloaded plank-reloaded-git 2>/dev/null
+gsettings list-keys net.launchpad.plank.dock.settings | grep -x anchor-docklets
+
+# install (AUR)
+yay -S plank-reloaded              # or: yay -S plank-reloaded-git
+
+# switch from classic Plank (they conflict, one must go)
+sudo pacman -Rns plank && yay -S plank-reloaded
+```
+
+The dock configuration itself is applied by `scripts/setup-dock.sh`, which can
+be run on its own (it creates its own state directory) and supports
+`--dock-variant auto|reloaded|classic`, `--gap-size N`, `--icon-size N`,
+`--dry-run`.
+
+### 4.2 Theme and icons — verify the paths, do not trust the name
+
+A name in `xsettings` proves nothing; the directory has to exist. The two
+packages install here:
+
+| asset | package | installs to | the rice looks for |
+| --- | --- | --- | --- |
+| GTK theme | `catppuccin-gtk-theme-mocha` (v1.0.3) | `/usr/share/themes/catppuccin-mocha-<accent>-standard+default` (lowercase, `+`-separated, **no** `Dark` suffix; `<accent>` is `mauve`, `blue`, …) | a directory containing `gtk-3.0/gtk.css` |
+| icons | `yamis-icon-theme-git` | `/usr/share/icons/yet-another-monochrome-icon-set` (the whole upstream repo) | a directory containing `index.theme` |
+
+```bash
+# what is actually installed
+ls -d /usr/share/themes/*catppuccin* ~/.themes/*catppuccin* ~/.local/share/themes/*catppuccin* 2>/dev/null
+ls -d /usr/share/icons/*monochrome* /usr/share/icons/yamis* ~/.icons/* 2>/dev/null
+test -f /usr/share/themes/catppuccin-mocha-mauve-standard+default/gtk-3.0/gtk.css && echo theme-ok
+test -f /usr/share/icons/yet-another-monochrome-icon-set/index.theme && echo icons-ok
+
+# what the session uses right now
+xfconf-query -c xsettings -p /Net/ThemeName
+xfconf-query -c xsettings -p /Net/IconThemeName
+
+# set them by hand (the installer does this only with --theme/--icons)
+xfconf-query -c xsettings -p /Net/ThemeName -s "catppuccin-mocha-mauve-standard+default"
+xfconf-query -c xsettings -p /Net/IconThemeName -s "yet-another-monochrome-icon-set"
+```
+
+`scripts/apply-theme.sh` performs exactly these checks before it changes
+anything and prints the directory it resolved; older naming
+(`Catppuccin-Mocha-*` in `~/.local/share/themes`, `yamis*` icon directories) is
+accepted too. YAMIS is a Plasma icon set: GTK applications may fall back to
+hicolor for icons the set does not carry — a visual difference, not an
+installation error.
 
 If an AUR-only asset is missing, the installer does **not** build it — it
 prints the `yay -S …` command and continues with the rest of the rice, which
@@ -189,3 +259,10 @@ daemon re-reads its channel.
   watcher suppresses restarts when the colour change is below 1.5 %.
 * **Multi-monitor**: the geometry uses the primary output's width. On mixed
   setups set `RICE_SCREEN_WIDTH=1920 ./install.sh` or use `--screen-width`.
+* **The dock is Plank Reloaded.** Classic Plank is detected and reported, never
+  installed or silently used as a replacement (`§4.1`).
+* **Five workspaces** are created because the reference's pager shows five
+  dots; `Super+1..5` and `Super+Shift+1..5` switch and move windows.
+* **The dock's 19 px float offset is a choice, not a measurement** — every
+  reference screenshot crops the desktop below the dock. `scripts/setup-dock.sh
+  --gap-size 0` makes the dock sit flush.

@@ -65,14 +65,48 @@ icon_dirs() {
 list_themes() { local d; theme_dirs | while read -r d; do [ -d "$d" ] && ls -1 "$d" 2>/dev/null; done; }
 list_icons()  { local d; icon_dirs  | while read -r d; do [ -d "$d" ] && ls -1 "$d" 2>/dev/null; done; }
 
-theme_exists() { grep -Fxq "$1" < <(list_themes); }
-icon_exists()  { grep -Fxq "$1" < <(list_icons); }
+# A theme directory only counts when it actually carries a GTK3 stylesheet -
+# a directory whose name merely looks right proves nothing (and setting
+# xsettings to a half-installed theme falls back to Adwaita at runtime).
+theme_dir() {
+    local d
+    for d in $(theme_dirs); do
+        if [ -d "$d/$1" ] && { [ -f "$d/$1/gtk-3.0/gtk.css" ] || [ -f "$d/$1/gtk-2.0/gtkrc" ]; }; then
+            printf '%s\n' "$d/$1"
+            return 0
+        fi
+    done
+    return 1
+}
+theme_exists() { theme_dir "$1" >/dev/null 2>&1; }
+
+# Same for icon themes: an icon theme is a directory with an index.theme.
+icon_dir() {
+    local d
+    for d in $(icon_dirs); do
+        if [ -d "$d/$1" ] && [ -f "$d/$1/index.theme" ]; then
+            printf '%s\n' "$d/$1"
+            return 0
+        fi
+    done
+    return 1
+}
+icon_exists() { icon_dir "$1" >/dev/null 2>&1; }
 
 # Candidate preference: the exact variant the reference runs
 # (Catppuccin-Mocha-Standard-Mauve-Dark), then any Mocha variant.
 detect_theme() {
     local candidate found
+    # Both naming schemes are in the wild:
+    #   * catppuccin/gtk v1.0.3 release zips and the AUR package
+    #     `catppuccin-gtk-theme-mocha` install `catppuccin-mocha-<accent>-
+    #     standard+default` (lowercase, '+', no "Dark" suffix) into
+    #     /usr/share/themes;
+    #   * the older builds (and the reference screenshot's fastfetch output)
+    #     use `Catppuccin-Mocha-Standard-Mauve-Dark`.
     for candidate in \
+        catppuccin-mocha-mauve-standard+default \
+        catppuccin-mocha-blue-standard+default \
         Catppuccin-Mocha-Standard-Mauve-Dark \
         Catppuccin-Mocha-Mauve-Dark \
         Catppuccin-Mocha-Standard-Mauve \
@@ -89,22 +123,28 @@ detect_theme() {
     if [ -z "$found" ]; then
         found=$(list_themes | grep -i 'catppuccin' | grep -i 'mocha' | head -1 || true)
     fi
-    if [ -n "$found" ]; then
+    # only trust a name that resolves to a directory with a real stylesheet
+    if [ -n "$found" ] && theme_exists "$found"; then
         printf '%s\n' "$found"
     fi
     return 0
 }
 
 detect_icons() {
+    # YAMIS (Yet Another Monochrome Icon Set) installs as
+    # `yet-another-monochrome-icon-set` (verified in the AUR PKGBUILD of
+    # yamis-icon-theme-git); some repackagings use `YAMIS`.  xsettings needs
+    # the *directory* name, so every candidate is checked against index.theme.
     local candidate found
-    for candidate in YAMIS yamis YAMIS-icon-theme yamis-icon-theme; do
+    for candidate in yet-another-monochrome-icon-set YAMIS yamis \
+                     YAMIS-icon-theme yamis-icon-theme; do
         if icon_exists "$candidate"; then
             printf '%s\n' "$candidate"
             return 0
         fi
     done
-    found=$(list_icons | grep -i '^yamis' | head -1 || true)
-    if [ -n "$found" ]; then
+    found=$(list_icons | grep -i 'yamis\|monochrome' | head -1 || true)
+    if [ -n "$found" ] && icon_exists "$found"; then
         printf '%s\n' "$found"
     fi
     return 0
@@ -147,6 +187,7 @@ elif [ "$WANT_THEME" != "auto" ]; then
 else
     detected=$(detect_theme)
     if [ -n "$detected" ]; then
+        dim "  theme directory: $(theme_dir "$detected")"
         if [ "$detected" = "$current_theme" ]; then
             dim "  already using $detected"
         else
@@ -174,6 +215,7 @@ elif [ "$WANT_ICONS" != "auto" ]; then
 else
     detected=$(detect_icons)
     if [ -n "$detected" ]; then
+        dim "  icon directory: $(icon_dir "$detected")"
         if [ "$detected" = "$current_icons" ]; then
             dim "  already using $detected"
         else
