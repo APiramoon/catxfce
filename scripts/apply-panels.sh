@@ -230,22 +230,32 @@ for row in "${ITEM_ROWS[@]}"; do
         next_plugin_id=$((next_plugin_id + 1))
     fi
 
-    PLUGIN_LIST[$row_index]=$pid
-    ROW_PANEL[$row_index]=$ppanel
-    ROW_TYPE[$row_index]=$ptype
-    ROW_PRESET[$row_index]=$ppreset
-    ROW_MODULE[$row_index]=$module
+    PLUGIN_LIST[row_index]=$pid
+    ROW_PANEL[row_index]=$ppanel
+    ROW_TYPE[row_index]=$ptype
+    ROW_PRESET[row_index]=$ppreset
+    ROW_MODULE[row_index]=$module
     row_index=$((row_index + 1))
 done
 
+# A plugin *type* may occur more than once as long as each occurrence has its
+# own preset (the reference uses two genmon widgets: the CPU/RAM readout in the
+# right pill and the temperature in the left pill).  VARIANT_ID keys those by
+# "type/preset"; TYPE_ID keeps pointing at the first instance of a type so the
+# existing CSS tokens and state keys stay valid.
 declare -A TYPE_ID=()
+declare -A VARIANT_ID=()
 for i in "${!PLUGIN_LIST[@]}"; do
     t=${ROW_TYPE[$i]}
     [ "$t" = "separator" ] && continue
-    if [ -n "${TYPE_ID[$t]:-}" ]; then
-        warn "plugin type '$t' appears more than once in items.conf"
+    preset=${ROW_PRESET[$i]:--}
+    vkey=$t
+    [ "$preset" != "-" ] && vkey="$t/$preset"
+    if [ -n "${VARIANT_ID[$vkey]:-}" ]; then
+        warn "plugin '$vkey' appears more than once in items.conf"
     fi
-    TYPE_ID[$t]=${PLUGIN_LIST[$i]}
+    VARIANT_ID[$vkey]=${PLUGIN_LIST[$i]}
+    : "${TYPE_ID[$t]:=${PLUGIN_LIST[$i]}}"
 done
 
 step "Panel widgets"
@@ -303,9 +313,14 @@ for i in "${!PLUGIN_LIST[@]}"; do
                 "$CONF_DIR/props/separator.tsv" "SEP_STYLE=$sep_style" "SEP_EXPAND=$sep_expand"
             ;;
         genmon)
+            genmon_props="$CONF_DIR/props/genmon-cpu-ram.tsv"
+            if [ "$preset" != "-" ] && [ -f "$CONF_DIR/props/genmon-$preset.tsv" ]; then
+                genmon_props="$CONF_DIR/props/genmon-$preset.tsv"
+            fi
             apply_props "$RICE_CHANNEL_PANEL" "/plugins/plugin-$pid" \
-                "$CONF_DIR/props/genmon.tsv" \
-                "GENMON_CPU_CMD=$RICE_DATA_DIR/genmon/cpu-ram-mon.sh"
+                "$genmon_props" \
+                "GENMON_CPU_CMD=$RICE_DATA_DIR/genmon/cpu-ram-mon.sh" \
+                "GENMON_WEATHER_CMD=$RICE_DATA_DIR/genmon/weather-mon.sh"
             ;;
         clock)
             apply_props "$RICE_CHANNEL_PANEL" "/plugins/plugin-$pid" \
@@ -390,7 +405,8 @@ if [ "$DRY_RUN" = 0 ]; then
         "PLUG_WHISKERMENU=${TYPE_ID[whiskermenu]:-}" \
         "PLUG_PAGER=${TYPE_ID[pager]:-}" \
         "PLUG_CLOCK=${TYPE_ID[clock]:-}" \
-        "PLUG_GENMON=${TYPE_ID[genmon]:-}" \
+        "PLUG_GENMON=${VARIANT_ID[genmon/cpu-ram]:-${TYPE_ID[genmon]:-}}" \
+        "PLUG_GENMON_WEATHER=${VARIANT_ID[genmon/weather]:-}" \
         "PLUG_SYSTRAY=${TYPE_ID[systray]:-}" \
         "PLUG_CLIPMAN=${TYPE_ID[clipman]:-}" \
         "PLUG_PULSEAUDIO=${TYPE_ID[pulseaudio]:-}" \

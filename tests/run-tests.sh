@@ -290,6 +290,15 @@ XML
     check_contains "user rule preserved" "$css" ".xfce4-panel { color: red; }"
     check "no unrendered tokens left" bash -c "! grep -q '@ID_[A-Z_]*@' '$css'"
 
+    group "Unit: Nerd Font glyphs"
+    # A non-UTF-8 locale used to make printf emit the escape literally, which
+    # put the text "\U000f0904" on the panel instead of a moon.  Assert the
+    # bytes, not the intent.
+    check_eq "moon glyph is real UTF-8 (U+F0904)" "f3b0a484" \
+        "$(LC_ALL=C bash -c '. "$0/lib/common.sh"; icon_moon' "$REPO_ROOT" | od -An -tx1 | tr -d ' \n')"
+    check_eq "calendar glyph is real UTF-8 (U+F073)" "ef81b3" \
+        "$(LC_ALL=C bash -c '. "$0/lib/common.sh"; icon_calendar' "$REPO_ROOT" | od -An -tx1 | tr -d ' \n')"
+
     group "Unit: genmon script"
     new_sandbox unit-genmon
     local out
@@ -297,6 +306,26 @@ XML
     check_eq "genmon exits 0" "0" "$?"
     check "genmon emits markup" bash -c "printf '%s' \"\$0\" | grep -q '<txt>'" "$out"
     check "genmon shows CPU and RAM" bash -c "printf '%s' \"\$0\" | grep -qi 'ram'" "$out"
+
+    group "Unit: weather genmon script"
+    new_sandbox unit-weather
+    local wout wconf
+    wout=$("$REPO_ROOT/genmon/weather-mon.sh" 2>&1)
+    check_eq "weather genmon exits 0" "0" "$?"
+    check "weather genmon emits markup" bash -c "printf '%s' \"\$0\" | grep -q '<txt>'" "$wout"
+    check "weather genmon shows a placeholder without a location" \
+        bash -c "printf '%s' \"\$0\" | grep -q -- '--°'" "$wout"
+    check "weather genmon asks for a location in its tooltip" \
+        bash -c "printf '%s' \"\$0\" | grep -q 'weather.conf'" "$wout"
+    wconf="$XDG_CONFIG_HOME/catxfce/weather.conf"
+    mkdir -p -- "$(dirname -- "$wconf")"
+    printf 'LAT=50.1109\nLON=8.6821\n' >"$wconf"
+    wout=$("$REPO_ROOT/genmon/weather-mon.sh" 2>&1)
+    check_eq "weather genmon still exits 0 when the request fails" "0" "$?"
+    check "weather genmon falls back to the placeholder offline" \
+        bash -c "printf '%s' \"\$0\" | grep -q -- '--°'" "$wout"
+    check "weather genmon accepts a configured location" \
+        bash -c "printf '%s' \"\$0\" | grep -q 'unavailable'" "$wout"
 
     group "Unit: wallpaper-colors.py"
     new_sandbox unit-colors
@@ -397,18 +426,18 @@ integration_fresh() {
     check_eq "three panels are active" "3" "$(store_len xfce4-panel /panels)"
     # shellcheck disable=SC1091
     . "$state_dir/install.env"
-    check_eq "left panel position" "p=0;x=550;y=30" \
+    check_eq "left panel position" "p=0;x=507;y=30" \
         "$(store_get xfce4-panel "/panels/panel-$PANEL_LEFT/position")"
     check_eq "centre panel position" "p=0;x=960;y=30" \
         "$(store_get xfce4-panel "/panels/panel-$PANEL_CENTER/position")"
-    check_eq "right panel position" "p=0;x=1370;y=30" \
+    check_eq "right panel position" "p=0;x=1413;y=30" \
         "$(store_get xfce4-panel "/panels/panel-$PANEL_RIGHT/position")"
-    check_eq "left panel length" "31.250000" \
+    check_eq "left panel length" "35.937500" \
         "$(store_get xfce4-panel "/panels/panel-$PANEL_LEFT/length")"
-    check_eq "centre panel length" "10.416667" \
+    check_eq "centre panel length" "9.687500" \
         "$(store_get xfce4-panel "/panels/panel-$PANEL_CENTER/length")"
     check_eq "panel size" "40" "$(store_get xfce4-panel "/panels/panel-$PANEL_LEFT/size")"
-    check_eq "icon size" "22" "$(store_get xfce4-panel "/panels/panel-$PANEL_LEFT/icon-size")"
+    check_eq "icon size" "16" "$(store_get xfce4-panel "/panels/panel-$PANEL_LEFT/icon-size")"
     check_eq "dark mode" "true" "$(store_get xfce4-panel /panels/dark-mode)"
     check_eq "whisker menu module" "whiskermenu" \
         "$(store_get xfce4-panel "/plugins/plugin-$PLUG_WHISKERMENU")"
@@ -418,27 +447,57 @@ integration_fresh() {
     check_eq "pager module" "pager" "$(store_get xfce4-panel "/plugins/plugin-$PLUG_PAGER")"
     check_contains "genmon points at the installed script" \
         "$MOCK_XFCONF_STORE" "$data_dir/genmon/cpu-ram-mon.sh"
-    check_eq "left panel hosts menu + workspace switcher" "2" \
+    check_eq "left pill holds menu + clock + temperature" "3" \
         "$(python3 - "$MOCK_XFCONF_STORE" "$PANEL_LEFT" <<'PY'
 import json, sys
 store, pid = sys.argv[1], sys.argv[2]
 d = json.load(open(store))["xfce4-panel"]
 ids = d[f"/panels/panel-{pid}/plugin-ids"]["items"]
-mods = [d[f"/plugins/plugin-{i}"]["value"] for i in ids]
-print(sum(1 for m in mods if m in ("whiskermenu", "pager")))
+mods = [d[f"/plugins/plugin-{i}"]["value"] for i in ids if d[f"/plugins/plugin-{i}"]["value"] != "separator"]
+print(sum(1 for m in mods if m in ("whiskermenu", "clock", "genmon")))
 PY
 )"
+    check_eq "centre pill holds only the workspace switcher" "pager" \
+        "$(python3 - "$MOCK_XFCONF_STORE" "$PANEL_CENTER" <<'PY'
+import json, sys
+store, pid = sys.argv[1], sys.argv[2]
+d = json.load(open(store))["xfce4-panel"]
+ids = d[f"/panels/panel-{pid}/plugin-ids"]["items"]
+mods = [d[f"/plugins/plugin-{i}"]["value"] for i in ids if d[f"/plugins/plugin-{i}"]["value"] != "separator"]
+print("|".join(mods))
+PY
+)"
+    check_eq "right pill order is cpu-ram, clipman, tray, volume" "genmon|xfce4-clipman-plugin|systray|pulseaudio" \
+        "$(python3 - "$MOCK_XFCONF_STORE" "$PANEL_RIGHT" <<'PY'
+import json, sys
+store, pid = sys.argv[1], sys.argv[2]
+d = json.load(open(store))["xfce4-panel"]
+ids = d[f"/panels/panel-{pid}/plugin-ids"]["items"]
+mods = [d[f"/plugins/plugin-{i}"]["value"] for i in ids if d[f"/plugins/plugin-{i}"]["value"] != "separator"]
+print("|".join(mods))
+PY
+)"
+    check_eq "weather genmon uses the temperature script" "$data_dir/genmon/weather-mon.sh" \
+        "$(store_get xfce4-panel "/plugins/plugin-${PLUG_GENMON_WEATHER:-0}/command")"
 
     check_contains "stylesheet managed block" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" \
         "xfce4-panel-rice: managed-block:begin"
     check_contains "stylesheet uses the Catppuccin accent token" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" \
         "@define-color panel-accent-color"
+    check_contains "panel pill has no outline" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" \
+        "border: none;"
+    check_contains "panel pill radius matches the measured 6 px" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" \
+        "border-radius: 6px;"
+    check_contains "pager dots are 10 px on a 16 px pitch" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" \
+        "min-width: 10px;"
+    check_contains "clipboard icon keeps the accent tint" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" \
+        "scale(0.75)"
     check "autostart entry for the colour watcher" test -f \
         "$XDG_CONFIG_HOME/autostart/xfce4-panel-rice-colors.desktop"
     check "autostart entry for the dock" test -f \
         "$XDG_CONFIG_HOME/autostart/xfce4-panel-rice-dock.desktop"
     check "dock launchers written" test -d "$XDG_CONFIG_HOME/plank/dock1/launchers"
-    check_eq "dock icon size applied" "40" \
+    check_eq "dock icon size applied" "28" \
         "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ icon-size)"
     check_eq "dock position" "'bottom'" \
         "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ position)"
@@ -464,7 +523,7 @@ PY
     check_eq "stylesheet unchanged" "$css_before" "$(md5sum <"$XDG_CONFIG_HOME/gtk-3.0/gtk.css")"
     check_eq "still exactly one managed block" "1" \
         "$(grep -c 'managed-block:begin' "$XDG_CONFIG_HOME/gtk-3.0/gtk.css")"
-    check_eq "panel ids reused" "p=0;x=550;y=30" \
+    check_eq "panel ids reused" "p=0;x=507;y=30" \
         "$(store_get xfce4-panel "/panels/panel-$PANEL_LEFT/position")"
 
     group "Integration: validation"

@@ -96,12 +96,17 @@ abspath() {
 #   ICON_ARROW      nf-fa-arrow_...       (U+F0DA)  — upstream cpu-ram-mon.sh
 #   ICON_MEMORY     nf-cod-chip           (U+EFC5)  — upstream cpu-ram-mon.sh
 # Expressed as printf escapes so the repository stays ASCII-safe for the
-# shells/editors that mangle raw glyphs.
-icon_moon()     { printf '\U000f0904'; }
-icon_calendar() { printf '\uf073'; }
-icon_cpu()      { printf '\uf4bc'; }
-icon_arrow()    { printf '\uf0da'; }
-icon_memory()   { printf '\uefc5'; }
+# shells/editors that mangle raw glyphs.  bash only encodes non-ASCII code
+# points when the locale is UTF-8, so each escape is evaluated under C.UTF-8 —
+# without this the panel would show the literal text "\U000f0904" when the
+# installer is started from a non-UTF-8 environment (e.g. LANG=C in cron or a
+# minimal tty).
+icon_glyph()    { LC_ALL=C.UTF-8 printf '%b' "$1"; }
+icon_moon()     { icon_glyph '\U000f0904'; }
+icon_calendar() { icon_glyph '\uf073'; }
+icon_cpu()      { icon_glyph '\uf4bc'; }
+icon_arrow()    { icon_glyph '\uf0da'; }
+icon_memory()   { icon_glyph '\uefc5'; }
 
 # Expand @TOKEN@ placeholders in a template file.
 #   render_template <src> <dst> TOKEN=value [TOKEN=value ...]

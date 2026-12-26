@@ -33,12 +33,18 @@
 @define-color panel-pink-color #ff6685;
 
 /* ---- panel window ------------------------------------------------------- */
+/* The reference pills have no outline at all: the transition from wallpaper
+ * to panel fill is one pixel wide on every side (visual-specification §3), and
+ * the corner radius measures ~6 px. */
 #XfcePanelWindow {
-	border: 2px;
-	border-radius: 8px;
-	border-color: @panel-accent-color;
+	border: none;
+	background-color: transparent;
+	box-shadow: none;
+	border-radius: 6px;
 }
 
+/* Translucent fill: fitted alpha 0.80 over a near-black, wallpaper-derived
+ * base (§6.1).  No gradient and no shadow - neither is measurable. */
 .xfce4-panel.background {
 	background-color: alpha(@panel-bg-color, 0.8);
 }
@@ -131,6 +137,15 @@
 }
 
 /* ---- status tray -------------------------------------------------------- */
+/* The reference shows the tray icon in the wallpaper accent colour, i.e. the
+ * symbolic icon is recoloured along with the clipboard and volume icons.
+ * Status-notifier items are drawn by the applications themselves; this rule
+ * only reaches GtkImage-based (symbolic) icons, so a full-colour application
+ * icon keeps its own colours - which is the correct, non-surprising behaviour. */
+#@ID_SYSTRAY@ button image {
+	color: @panel-accent-color;
+}
+
 #@ID_SYSTRAY@ button {
 	background-color: transparent;
 	border-style: none;
@@ -154,10 +169,11 @@
 	padding: 0 6px;
 }
 
+/* Five 10 px dots on a 16 px pitch (§8). */
 #@ID_PAGER@ button {
 	font-size: 0px;
-	min-width: 8px;
-	min-height: 8px;
+	min-width: 10px;
+	min-height: 10px;
 	margin: 15px 3px;
 	border-radius: 50px;
 	background-color: alpha(@panel-accent-color, 0.4);

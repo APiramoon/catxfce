@@ -1,0 +1,16 @@
+# Generic Monitor — temperature readout (genmon/weather-mon.sh).
+#
+# Reference screenshot: a thermometer glyph followed by "13,0°" in the left
+# pill, right after the clock (docs/visual-specification.md §7).
+#
+# The script needs an optional location (LAT/LON in
+# ~/.config/catxfce/weather.conf) to fetch an outdoor temperature; without it
+# it prints the glyph and a placeholder instead of inventing a value, and it
+# never touches the network.  update-period is in milliseconds: 15 min is
+# plenty for a temperature, the script additionally caches its result.
+/command	string	@GENMON_WEATHER_CMD@
+/update-period	int	900000
+/use-label	bool	false
+/text	string	
+/enable-single-row	bool	true
+/font	string	

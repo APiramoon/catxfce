@@ -84,6 +84,16 @@ fi
 # Launchers
 # ---------------------------------------------------------------------------
 
+# Marker used in the launcher table for Plank's separator item.
+DOCK_SEPARATOR="__separator__"
+
+# raw_slot <slot> -> prints the candidate list of that slot, verbatim
+raw_slot() {
+    local slot=$1
+    grep -vE '^[[:space:]]*(#|$)' "$LAUNCHER_TABLE" \
+        | awk -F'\t' -v s="$slot" '$1 == s {print $2; exit}'
+}
+
 # resolve_launcher <slot> -> prints the absolute .desktop path
 resolve_launcher() {
     local slot=$1 line candidates candidate dir id
@@ -125,7 +135,15 @@ if [ -n "$DOCK_APPS" ]; then
         done
     done
 else
-    for slot in terminal files browser; do
+    # Slots are taken from the table in file order, so the dock reproduces the
+    # reference sequence (terminal, files, separator, browser, ...) without a
+    # second hard-coded list here.
+    mapfile -t SLOTS < <(grep -vE '^[[:space:]]*(#|$)' "$LAUNCHER_TABLE" | cut -f1)
+    for slot in "${SLOTS[@]}"; do
+        if [ "$(raw_slot "$slot")" = "--separator--" ]; then
+            desired+=("$DOCK_SEPARATOR")
+            continue
+        fi
         if path=$(resolve_launcher "$slot"); then
             desired+=("$path")
         fi
@@ -143,6 +161,20 @@ fi
 
 idx=0
 for path in "${desired[@]}"; do
+    if [ "$path" = "$DOCK_SEPARATOR" ]; then
+        name="separator.dockitem"
+        if [ "$DRY_RUN" = 1 ]; then
+            log "  [dry-run] launcher ${LAUNCHERS_DIR}/${name} (separator)"
+        else
+            {
+                printf '[PlankDockItemPreferences]\n'
+                printf 'Launcher=separator\n'
+            } >"$LAUNCHERS_DIR/$name"
+            written_items="${written_items:+$written_items|}$name"
+            idx=$((idx + 1))
+        fi
+        continue
+    fi
     base=$(basename -- "$path")
     name="${base%.desktop}.dockitem"
     uri="file://$path"

@@ -142,7 +142,8 @@ works fine with any dark theme/icon set.
 | `~/.config/gtk-3.0/gtk.css` | panel stylesheet (one managed block) |
 | `~/.config/autostart/xfce4-panel-rice-colors.desktop` | starts the colour watcher |
 | `~/.config/autostart/xfce4-panel-rice-dock.desktop` | starts the dock (only if no plank autostart exists) |
-| `~/.config/plank/dock1/launchers/*.dockitem` | dock launchers created by the installer |
+| `~/.config/plank/dock1/launchers/*.dockitem` | dock launchers (and the separator) created by the installer |
+| `~/.config/catxfce/weather.conf` | **optional, created by you** — `LAT=` / `LON=` for the temperature widget; without it the widget shows `--°` and makes no network request |
 
 No system file is modified. No network, DNS, firewall, bootloader, driver,
 shell or browser configuration is read or written.
