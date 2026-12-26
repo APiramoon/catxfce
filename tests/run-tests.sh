@@ -289,6 +289,38 @@ XML
     check_contains "colour tokens rendered" "$css" "@define-color panel-accent-color"
     check_contains "user rule preserved" "$css" ".xfce4-panel { color: red; }"
     check "no unrendered tokens left" bash -c "! grep -q '@ID_[A-Z_]*@' '$css'"
+    # xfce4-panel names plugin widgets "<module>-<id>"; a bare "#6" is not a
+    # valid CSS identifier and makes GTK discard the whole stylesheet, which
+    # left the panel transparent and the pager looking default on a real box.
+    check_contains "pager selector carries the module name" "$css" "#pager-"
+    check_contains "systray selector carries the module name" "$css" "#systray-"
+    check_contains "clipman selector carries the module name" "$css" "#xfce4-clipman-plugin-"
+    check "the rendered stylesheet passes css_validate" bash -c \
+        ". '$REPO_ROOT/lib/common.sh'; css_validate '$css'"
+    # an id selector outranks .xfce4-panel.background: `transparent` on the
+    # panel window erases the pill fill (that was bug 12 on a real desktop)
+    check "nothing makes the panel window transparent" bash -c \
+        "! awk '/^#XfcePanelWindow/,/^\\}/' '$css' | grep -q 'transparent'"
+    check_contains "the pill fill targets the panel window class" "$css" ".xfce4-panel.background,"
+    check_contains "the pill fill also targets the window id" "$css" "#XfcePanelWindow {"
+    check_contains "the pill fill uses the wallpaper token" "$css" \
+        "alpha(@panel-bg-color, 0.8)"
+
+    group "Unit: css_validate — GTK drops an unparsable stylesheet whole"
+    local good="$MOCK_STATE/good.css" bad_css="$MOCK_STATE/bad.css"
+    local unbal="$MOCK_STATE/unbal.css" marker="$MOCK_STATE/marker.css"
+    printf '.xfce4-panel { color: red; }\n#pager-4 button { color: blue; }\n' >"$good"
+    printf '#6 button { color: red; }\n' >"$bad_css"
+    printf '#pager-4 button {\n' >"$unbal"
+    printf '#pager-@ID_PAGER@ button {}\n' >"$marker"
+    check "a valid stylesheet passes" bash -c \
+        ". '$REPO_ROOT/lib/common.sh'; css_validate '$good'"
+    check "a bare numeric id is rejected" bash -c \
+        ". '$REPO_ROOT/lib/common.sh'; ! css_validate '$bad_css'"
+    check "an unresolved marker is rejected" bash -c \
+        ". '$REPO_ROOT/lib/common.sh'; ! css_validate '$marker'"
+    check "unbalanced braces are rejected" bash -c \
+        ". '$REPO_ROOT/lib/common.sh'; ! css_validate '$unbal'"
 
     group "Unit: Nerd Font glyphs"
     # A non-UTF-8 locale used to make printf emit the escape literally, which
@@ -937,6 +969,15 @@ PY
         "min-width: 10px;"
     check_contains "clipboard icon keeps the accent tint" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" \
         "scale(0.75)"
+    (
+        . "$state_dir/install.env"
+        check_contains "pager selector uses the real plugin id" \
+            "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" "#pager-$PLUG_PAGER button"
+        check_contains "systray selector uses the real plugin id" \
+            "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" "#systray-$PLUG_SYSTRAY button"
+        check_contains "clipman selector uses the real plugin id" \
+            "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" "#xfce4-clipman-plugin-$PLUG_CLIPMAN button"
+    )
     check "autostart entry for the colour watcher" test -f \
         "$XDG_CONFIG_HOME/autostart/xfce4-panel-rice-colors.desktop"
     check "autostart entry for the dock" test -f \

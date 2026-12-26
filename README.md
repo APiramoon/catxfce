@@ -112,7 +112,7 @@ genmon/cpu-ram-mon.sh     CPU/RAM widget
 genmon/weather-mon.sh     temperature widget (opt-in location, no network by default)
 scripts/verify-desktop.sh read-only diagnostic for a real session (PASS/FAIL/WARNING)
 tools/measure-reference.py re-derives the measurements in the visual specification
-tests/                    mock-session test harness (215 checks)
+tests/                    mock-session test harness (227 checks)
 ```
 
 ## Testing
@@ -123,7 +123,7 @@ tests/run-tests.sh -v     # full output
 ```
 
 The harness needs no X server and touches nothing outside `tests/tmp/`.
-Current status: **215 passed, 0 failed**; see
+Current status: **227 passed, 0 failed**; see
 [docs/validation-report.md](docs/validation-report.md).
 
 The harness needs no X server. It includes a group that runs the shared
@@ -134,7 +134,7 @@ exact argv: `-a` for array creation, one `-t` per value, and never the invalid
 exactly like the real one, so a wrong flag — or a single `-t` in front of
 several values — fails the suite instead of passing silently.
 
-Those 215 checks prove that the scripts write the intended configuration into
+Those 227 checks prove that the scripts write the intended configuration into
 an empty mocked environment and undo it again. They do **not** prove that a
 panel or a dock renders: this repository has never been run on a real XFCE
 desktop from the build environment, and the report says so in section C. The

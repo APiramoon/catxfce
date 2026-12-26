@@ -11,6 +11,14 @@
  *  selectors always match (widget ids differ between installations — they
  *  are assigned by xfce4-panel, not by the theme).
  *
+ *  xfce4-panel names plugin widgets "<module>-<id>" (upstream:
+ *  libxfce4panel/xfce-panel-plugin.c, g_strdup_printf ("%s-%d", name, id)),
+ *  e.g. #pager-6, #systray-11, #xfce4-clipman-plugin-17.  The module has to be
+ *  part of the selector: a bare numeric id (#6) is not a valid CSS identifier
+ *  and makes GTK discard the whole file.  The panel window itself is the id
+ *  #XfcePanelWindow and carries the GTK class .xfce4-panel (application name)
+ *  plus .panel-<id>.
+ *
  *  Only the three colour definitions between the two "colors" markers are
  *  rewritten at runtime by scripts/wallpaper-colors.py. Keep them in exactly
  *  this shape (`@define-color panel-fg-color alpha(#rrggbb, 0.8);`) or the
@@ -40,16 +48,27 @@
 /* The reference pills have no outline at all: the transition from wallpaper
  * to panel fill is one pixel wide on every side (visual-specification §3), and
  * the corner radius measures ~6 px. */
+/* IMPORTANT: nothing here may set background-color.  `#XfcePanelWindow` is an
+ * id selector and therefore outranks the `.xfce4-panel.background` class rule
+ * below -- a `background-color: transparent` here silently erased the pill fill
+ * and left the panel fully transparent on a real desktop (GTK applies the more
+ * specific rule, no warning). */
 #XfcePanelWindow {
 	border: none;
-	background-color: transparent;
 	box-shadow: none;
 	border-radius: 6px;
 }
 
 /* Translucent fill: fitted alpha 0.80 over a near-black, wallpaper-derived
- * base (§6.1).  No gradient and no shadow - neither is measurable. */
-.xfce4-panel.background {
+ * base (§6.1).  No gradient and no shadow - neither is measurable.
+ *
+ * Both selectors are kept on purpose: `.xfce4-panel.background` is what GTK
+ * gives the panel toplevel (application class + window state), `#XfcePanelWindow`
+ * is the name xfce4-panel sets on it (panel-window.c).  Either one paints the
+ * pill; listing both means the fill survives a change in either naming scheme.
+ * Nothing else in this file may set a background on these two selectors. */
+.xfce4-panel.background,
+#XfcePanelWindow {
 	background-color: alpha(@panel-bg-color, 0.8);
 }
 
@@ -146,11 +165,11 @@
  * Status-notifier items are drawn by the applications themselves; this rule
  * only reaches GtkImage-based (symbolic) icons, so a full-colour application
  * icon keeps its own colours - which is the correct, non-surprising behaviour. */
-#@ID_SYSTRAY@ button image {
+#systray-@ID_SYSTRAY@ button image {
 	color: @panel-accent-color;
 }
 
-#@ID_SYSTRAY@ button {
+#systray-@ID_SYSTRAY@ button {
 	background-color: transparent;
 	border-style: none;
 	box-shadow: none;
@@ -169,12 +188,12 @@
 }
 
 /* ---- workspace switcher (dots) ------------------------------------------ */
-#@ID_PAGER@ .horizontal {
+#pager-@ID_PAGER@ .horizontal {
 	padding: 0 6px;
 }
 
 /* Five 10 px dots on a 16 px pitch (§8). */
-#@ID_PAGER@ button {
+#pager-@ID_PAGER@ button {
 	font-size: 0px;
 	min-width: 10px;
 	min-height: 10px;
@@ -185,23 +204,23 @@
 	transition: background-color 200ms ease-in-out;
 }
 
-#@ID_PAGER@ button:hover {
+#pager-@ID_PAGER@ button:hover {
 	background-color: alpha(@panel-accent-color, 0.7);
 	transition: background-color 200ms ease-in-out;
 }
 
-#@ID_PAGER@ button:checked {
+#pager-@ID_PAGER@ button:checked {
 	background-color: @panel-accent-color;
 	transition: background-color 200ms ease-in-out;
 }
 
 /* ---- clipboard manager -------------------------------------------------- */
-#@ID_CLIPMAN@ button image {
+#xfce4-clipman-plugin-@ID_CLIPMAN@ button image {
 	color: @panel-accent-color;
 	-gtk-icon-transform: scale(0.75);
 }
 
-#@ID_CLIPMAN@ button {
+#xfce4-clipman-plugin-@ID_CLIPMAN@ button {
 	background-color: transparent;
 	border-style: none;
 	margin: 8px 0;
@@ -210,11 +229,11 @@
 	transition: background-color 200ms ease-in-out;
 }
 
-#@ID_CLIPMAN@ button:hover {
+#xfce4-clipman-plugin-@ID_CLIPMAN@ button:hover {
 	background-color: @panel-hover-color;
 }
 
-#@ID_CLIPMAN@ button:checked {
+#xfce4-clipman-plugin-@ID_CLIPMAN@ button:checked {
 	background-color: @panel-active-color;
 	transition: background-color 200ms ease-in-out;
 }
