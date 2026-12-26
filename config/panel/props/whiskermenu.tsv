@@ -1,0 +1,13 @@
+# Whisker Menu — the left-most panel button.
+# Styled after the upstream "Action Buttons" widget: no icon, a single
+# Nerd Font glyph as title (U+F0904), coloured in the reference pink by
+# gtk.css. It opens the application menu, which also contains the session
+# commands (log out / restart / shut down), so no second session widget is
+# needed.
+/button-title	string	@ICON_MOON@
+/show-button-title	bool	true
+/show-button-icon	bool	false
+/button-single-row	bool	true
+/menu-opacity	uint	100
+/menu-width	uint	450
+/menu-height	uint	520

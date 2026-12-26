@@ -1,0 +1,4 @@
+# Status Tray Plugin — status notifier items + legacy systray.
+# Rounded hover highlight comes from gtk.css (#systray-<id> button).
+/square-icons	bool	false
+/single-row	bool	true

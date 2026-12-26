@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Mock xfce4-panel: records invocations, never touches a real panel.
+set -u
+log="${MOCK_STATE_DIR:-/tmp}/xfce4-panel.log"
+mkdir -p -- "$(dirname -- "$log")"
+printf '%s\n' "$*" >>"$log"
+case ${1:-} in
+    --version) echo "xfce4-panel 4.20.0 (Xfce 4.20)" ;;
+    -V)        echo "xfce4-panel 4.20.0 (Xfce 4.20)" ;;
+    *)         : ;;
+esac
+exit 0

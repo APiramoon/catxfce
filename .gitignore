@@ -1,0 +1,8 @@
+# test scratch space
+tests/tmp/
+tests/sandbox/
+*.log
+
+# python
+__pycache__/
+*.pyc

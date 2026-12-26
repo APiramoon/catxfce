@@ -1,0 +1,181 @@
+# Troubleshooting
+
+Start here:
+
+```bash
+xfce4-panel-rice-diagnose            # full report
+xfce4-panel-rice-diagnose --quiet    # only failures and warnings
+```
+
+Exit code 0 means nothing failed (warnings are allowed). The report covers
+state, panels, plugins, stylesheet, widgets, colours/autostart, shortcuts,
+theme/fonts/compositing and the dock.
+
+Useful raw sources:
+
+```bash
+cat ~/.local/state/xfce4-panel-rice/install.env          # what was installed
+cat ~/.local/state/xfce4-panel-rice/xfconf-previous.tsv  # previous values
+xfconf-query -c xfce4-panel -l                           # every panel property
+xfconf-query -c xfce4-panel -p /panels                   # active panels
+xfconf-query -c xfce4-panel -p /plugins/plugin-3         # which module is plugin-3
+```
+
+---
+
+## The installer stops in the pre-flight check
+
+| Message | Cause / fix |
+|---|---|
+| `do not run this installer as root` | run it as your user; only `pacman` uses `sudo` |
+| `this installer targets CachyOS / Arch Linux` | package names are Arch-specific. `RICE_TEST_MODE=1` skips the check — it is only meant for the test harness |
+| `a Wayland session was detected` | pick *Xfce Session (X11)* in the display manager |
+| `no X11 display found (DISPLAY is empty)` | run the installer from a terminal **inside** the XFCE session, not over a bare SSH shell |
+| `xfconf is not answering` | `xfconfd` is not running. Log into XFCE first; check with `xfconf-query -c xfce4-panel -l` |
+
+## Panels are missing, overlapping or in the wrong place
+
+```bash
+xfconf-query -c xfce4-panel -p /panels/panel-1/position
+xfconf-query -c xfce4-panel -p /panels/panel-1/length
+```
+
+* **Wrong screen width detected** — the geometry is computed from the primary
+  output. Re-run with the right value:
+  `RICE_SCREEN_WIDTH=2560 ./install.sh` or `./install.sh --screen-width 2560`.
+* **Panels overlap** — your configured lengths are wider than the screen; the
+  script shrinks them proportionally, but if you edited `layout.conf` yourself,
+  raise `RICE_PANEL_GAP` or lower the lengths.
+* **An old panel is in the way** — panels that do not belong to the rice are
+  detached from the active list. Bring them back with
+  `./uninstall.sh`, or keep them from the start with `--keep-extra-panels`.
+* **Panels moved after a settings-dialog visit** — press *Restore* in the panel
+  properties, or simply re-run `scripts/apply-panels.sh`.
+* **Nothing happens after `xfce4-panel --restart`** — check
+  `xfconf-query -c xfce4-panel -p /panels` is not empty; an empty array means
+  no panel is active. Re-run the installer.
+
+## The panel looks flat / square / unstyled
+
+1. Is the file there and non-empty?
+
+   ```bash
+   grep -c 'xfce4-panel-rice' ~/.config/gtk-3.0/gtk.css
+   ```
+
+2. GTK3 only reads that file at *panel* start: `xfce4-panel --restart`.
+3. Rounded corners and transparency need compositing:
+
+   ```bash
+   xfconf-query -c xfwm4 -p /general/use_compositing        # must be true
+   ```
+
+   (Settings → Window Manager (Advanced) → *Enable display compositing*.)
+4. A GTK theme with `!important` rules for `.xfce4-panel` can win over the
+   stylesheet. Re-run `scripts/render-css.sh` after selecting the theme.
+
+## Colours do not follow the wallpaper
+
+```bash
+xfce4-panel-rice-colors --verbose          # what does it see?
+xfce4-panel-rice-watcher-toggle status     # off?
+pgrep -af wallpaper-watcher.sh             # running?
+```
+
+| Symptom | Cause / fix |
+|---|---|
+| `python3/Pillow missing` in the report | `sudo pacman -S --needed python-pillow` |
+| `Couldn't get the active wallpaper` (exit 2) | xfce4-desktop has no `last-image` for the current workspace, or the image was moved. Set a wallpaper; the defaults stay in place meanwhile |
+| `GTK CSS file not found` (exit 3) | run `./install.sh` (or `scripts/render-css.sh`) first — the colour system edits the managed block, it does not create the file |
+| Colours change but the panel keeps the old look | the panel was not restarted; the watcher restarts it only when the change is above 1.5 %. Run `xfce4-panel --restart` once |
+| Nothing happens when the wallpaper changes | the watcher is off (`toggle on`), or the wallpaper was changed by an application that writes to a different channel — check with `xfconf-query -m -c xfce4-desktop` while switching |
+| Two watchers running | `pkill -f wallpaper-watcher.sh` then toggle on again; the watcher itself uses `flock`, so the second one exits immediately |
+
+## Wallpaper is not the one I set
+
+The rice never writes to `xfce4-desktop`. If the wallpaper changed, something
+else did it — check `xfconf-query -c xfce4-desktop -l` and
+`./restore-backup.sh --latest` to get the channel back to the backup.
+
+## Shortcuts do nothing / something else opens
+
+XFCE has two shortcut namespaces; the panel rice uses both
+(`/commands/custom/…` for applications, `/xfwm4/custom/…` for window actions).
+A binding that is grabbed by another application or by Xfwm4 for a different
+action wins.
+
+```bash
+xfconf-query -c xfce4-keyboard-shortcuts -l | grep -i super
+```
+
+* The installer *skips* bindings that already existed and prints
+  `kept existing bindings for: …`. Re-run with `--force-shortcuts` to override.
+* `Super` alone: some setups bind it in the *window manager* namespace
+  (`xfwm4/custom/Super`). Remove that one in Settings → Keyboard → Application
+  Shortcuts, or run `./install.sh --force-shortcuts`.
+* `Super+1..4` need four workspaces: `xfconf-query -c xfwm4 -p /general/workspace_count`
+  must print `4`. Change it in Settings → Workspaces, or re-run
+  `scripts/apply-shortcuts.sh`.
+* After a change, `xfsettingsd` re-registers grabs automatically; a logout is
+  the reliable way to make every grab active.
+
+## The dock does not appear
+
+```bash
+command -v plank                 # installed?
+pgrep -af plank                  # running?
+ls ~/.config/plank/dock1/launchers
+gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ position
+```
+
+* Not installed: `sudo pacman -S plank` (or the AUR `plank-reloaded`), then
+  `./install.sh --no-packages`.
+* Installed but not running: `plank &` once; it is started at login by
+  `~/.config/autostart/xfce4-panel-rice-dock.desktop` (installed only if no
+  plank autostart existed before).
+* Empty dock: launchers are only pinned for applications that exist. Add yours
+  with `./install.sh --dock-apps "app.desktop"`.
+* The dock is hidden behind the panel: both want the bottom edge — the rice
+  panels are at the top, so check *Dock Preferences → Position* and
+  `restrict-to-monitor`.
+
+## Text/glyphs show up as boxes
+
+`ttf-firacode-nerd` is missing (the genmon widget and some labels use Nerd Font
+glyphs):
+
+```bash
+sudo pacman -S --needed ttf-firacode-nerd
+fc-cache -f
+```
+
+The rice never edits your global font configuration.
+
+## What did the install actually change?
+
+```bash
+column -t -s $'\t' ~/.local/state/xfce4-panel-rice/xfconf-previous.tsv | less
+ls ~/.local/state/xfce4-panel-rice/backups/
+```
+
+Each line is `channel ⇥ path ⇥ type ⇥ present|absent ⇥ value`. `absent` means
+the property did not exist before the install and will be deleted again by the
+uninstaller.
+
+## Undo
+
+```bash
+./uninstall.sh --dry-run    # what would happen
+./uninstall.sh              # restore previous values, remove the files
+./restore-backup.sh --latest  # or roll back to the backup taken at install time
+```
+
+If a daemon still shows old values after either command, log out and back in —
+`xfwm4` and `xfsettingsd` keep their settings in memory.
+
+## Reporting a problem
+
+Include the output of `xfce4-panel-rice-diagnose`, `xfce4-panel --version`,
+`echo $XDG_SESSION_TYPE`, and the relevant part of
+`~/.local/state/xfce4-panel-rice/install.env`. Please do not paste your whole
+`~/.config`.

@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Minimal xfconf-query stand-in for the test harness.
+
+Implements the subset of the real CLI that this project uses:
+
+    xfconf-query -c CHANNEL -l
+    xfconf-query -c CHANNEL -p PATH
+    xfconf-query -c CHANNEL -p PATH -t TYPE -s VALUE [-n] [-f]
+    xfconf-query -c CHANNEL -p PATH -r [-R]
+    xfconf-query -m -c CHANNEL
+
+Storage: JSON file at $MOCK_XFCONF_STORE (default $HOME/.mock/xfconf.json)
+    {"channel": {"path": {"type": "uint", "value": 40,
+                          "items": [...]}}}      # items only for arrays
+
+Output formatting copies xfconf 4.20: doubles use %f (six decimals), arrays
+print a header line, an empty line and then the items without indexes.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+STORE = Path(os.environ.get("MOCK_XFCONF_STORE", str(Path.home() / ".mock" / "xfconf.json")))
+
+
+def load() -> dict:
+    try:
+        return json.loads(STORE.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save(data: dict) -> None:
+    STORE.parent.mkdir(parents=True, exist_ok=True)
+    STORE.write_text(json.dumps(data, indent=1, sort_keys=True))
+
+
+def fmt(kind: str, value) -> str:
+    if kind == "bool":
+        return "true" if value in (True, "true", "1") else "false"
+    if kind in ("double", "float"):
+        return f"{float(value):f}"
+    return str(value)
+
+
+def die(msg: str) -> "None":
+    print(f'Property or channel error: {msg}', file=sys.stderr)
+    raise SystemExit(1)
+
+
+def parse(argv: list[str]) -> dict:
+    opt = {"channel": None, "property": None, "list": False, "reset": False,
+           "recursive": False, "monitor": False, "create": False, "force": False,
+           "types": [], "sets": []}
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-c", "--channel"):
+            i += 1; opt["channel"] = argv[i]
+        elif a in ("-p", "--property"):
+            i += 1; opt["property"] = argv[i]
+        elif a in ("-t", "--type"):
+            i += 1; opt["types"].append(argv[i])
+        elif a in ("-s", "--set"):
+            i += 1; opt["sets"].append(argv[i])
+        elif a in ("-l", "--list"):
+            opt["list"] = True
+        elif a in ("-r", "--reset"):
+            opt["reset"] = True
+        elif a in ("-R", "--recursive"):
+            opt["recursive"] = True
+        elif a in ("-m", "--monitor"):
+            opt["monitor"] = True
+        elif a in ("-n", "--create"):
+            opt["create"] = True
+        elif a in ("-f", "--force-array"):
+            opt["force"] = True
+        elif a in ("-T", "--toggle"):
+            opt["toggle"] = True
+        elif a in ("-h", "--help"):
+            print(__doc__)
+            raise SystemExit(0)
+        else:
+            die(f"unknown option {a}")
+        i += 1
+    return opt
+
+
+def main(argv: list[str]) -> int:
+    opt = parse(argv)
+    channel = opt["channel"]
+    if not channel:
+        die("a channel must be specified")
+    data = load()
+    if opt["monitor"]:
+        # The watcher only needs the call to succeed; there is nothing to watch.
+        return 0
+
+    if opt["list"]:
+        for path in sorted(data.get(channel, {})):
+            print(path)
+        return 0
+
+    path = opt["property"]
+    if path is None:
+        die("a property must be specified")
+
+    if opt["reset"]:
+        if path in ("/", ""):
+            data.pop(channel, None)
+        else:
+            for key in [k for k in data.get(channel, {})
+                        if k == path or k.startswith(path.rstrip("/") + "/")]:
+                del data[channel][key]
+        save(data)
+        return 0
+
+    if not opt["sets"]:
+        # read
+        entry = data.get(channel, {}).get(path)
+        if entry is None:
+            die(f'Property "{path}" does not exist on channel "{channel}".')
+        if "items" in entry:
+            print(f"Value is an array with {len(entry['items'])} items:")
+            print("")
+            for item in entry["items"]:
+                print(fmt(entry["type"], item))
+        else:
+            print(fmt(entry["type"], entry["value"]))
+        return 0
+
+    # write
+    entries = data.setdefault(channel, {})
+    exists = path in entries
+    types = opt["types"]
+    if not exists and not opt["create"]:
+        die(f'Property "{path}" does not exist on channel "{channel}". '
+            "If a new property should be created, use the --create option")
+    if not types:
+        if not exists:
+            die("the value type must be specified when creating a property")
+        kind = entries[path]["type"]
+    else:
+        kind = types[0]
+
+    if len(opt["sets"]) > 1 or opt["force"]:
+        entries[path] = {"type": kind, "items": [fmt(kind, v) for v in opt["sets"]]}
+    else:
+        entries[path] = {"type": kind, "value": fmt(kind, opt["sets"][0])}
+    save(data)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

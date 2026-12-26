@@ -1,0 +1,9 @@
+# Generic Monitor — CPU / RAM readout (genmon/cpu-ram-mon.sh).
+# update-period is in milliseconds; 5000 ms keeps the cost negligible
+# (the script itself samples /proc/stat for 0.5 s).
+/command	string	@GENMON_CPU_CMD@
+/update-period	int	5000
+/use-label	bool	false
+/text	string	
+/enable-single-row	bool	true
+/font	string	

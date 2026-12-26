@@ -1,0 +1,4 @@
+# Clipboard manager.
+/add-primary-clipboard	bool	false
+/save-on-quit	bool	true
+/max-menu-items	uint	15

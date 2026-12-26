@@ -1,0 +1,23 @@
+# Per-panel xfconf properties.
+#
+# path<TAB>type<TAB>value          (@TOKEN@ placeholders are rendered at install)
+#
+# property names verified against xfce4-panel 4.20
+# (panel-application.c: panel_application_xfconf_window_bindings)
+/position	string	p=0;x=@X@;y=@Y@
+/position-locked	bool	true
+/autohide-behavior	uint	0
+/popdown-speed	uint	0
+/mode	uint	0
+/size	uint	@SIZE@
+/nrows	uint	1
+/length	double	@LENGTH@
+/length-adjust	bool	false
+/enter-opacity	uint	100
+/leave-opacity	uint	100
+/background-style	uint	0
+/border-width	uint	0
+/icon-size	uint	@ICON_SIZE@
+/output-name	string	
+/enable-struts	bool	true
+/plugin-ids	int[]	@PLUGIN_IDS@

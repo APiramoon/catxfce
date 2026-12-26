@@ -1,0 +1,3 @@
+# PulseAudio volume control.
+/enable-keyboard-shortcuts	bool	true
+/volume-step	uint	6

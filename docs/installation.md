@@ -1,0 +1,190 @@
+# Installation
+
+Target: **CachyOS / Arch Linux, XFCE 4.20, X11, a single 1920×1080 monitor**
+(the layout scales to other widths, see [Customization](customization.md)).
+
+The installer is user-scoped: everything lands in your home directory and only
+`pacman -S` runs through `sudo`. It never replaces XFCE, never touches
+`/etc`, and it can be undone with [`uninstall.sh`](../uninstall.sh).
+
+---
+
+## 1. Quick start
+
+```bash
+git clone https://github.com/APiramoon/catxfce.git
+cd catxfce
+./install.sh            # asks before installing packages, then does everything
+```
+
+Afterwards:
+
+```bash
+xfce4-panel-rice-diagnose      # 60+ checks, exit 0 = healthy
+```
+
+Log out and back in once. That is only needed so that the dock, the colour
+watcher and the shortcuts are all picked up by freshly started daemons — the
+panel layout itself is already live when the installer finishes.
+
+## 2. What the installer does
+
+| Step | Action |
+|------|--------|
+| 1 | Pre-flight: not root, Arch-compatible distro, X11 session, `xfconfd` answering, `xfce4-panel` ≥ 4.16 |
+| 2 | Dependency check via `pacman`/`PATH`/plugin `.desktop` files |
+| 3 | Optional package installation (`pacman -S --needed`), AUR-only assets are only installed if a repository provides them |
+| 4 | Timestamped backup of every file and every xfconf property it will touch |
+| 5 | Copy the payload to `~/.local/share/xfce4-panel-rice/`, link four commands into `~/.local/bin/` |
+| 6 | GTK theme / icon theme / compositing (only if available, otherwise a note) |
+| 7 | Three top panels + 14 plugins, positions computed from the real screen width |
+| 8 | Panel stylesheet in `~/.config/gtk-3.0/gtk.css` (managed block, your own rules stay untouched) |
+| 9 | First run of the wallpaper colour system + autostart entry |
+| 10 | Workspaces + Super-key shortcuts (never overrides an existing binding unless you pass `--force-shortcuts`) |
+| 11 | Plank dock: launchers, preferences, autostart |
+| 12 | `xfce4-panel --restart`, colour watcher start, state written to `~/.local/state/xfce4-panel-rice/install.env` |
+| 13 | `scripts/validate.sh` — the installer exits with its exit code |
+
+Re-running `./install.sh` is safe and is the normal way to update: panel ids,
+plugin ids and the stylesheet block are reused, so no duplicate panels,
+plugins or CSS blocks appear.
+
+## 3. Options
+
+```
+./install.sh [options]
+
+  -y, --yes              do not ask before installing packages
+      --dry-run          show what would be done, change nothing
+      --screen-width N   override the detected screen width
+      --keep-extra-panels
+                         keep panels that are not part of the rice active
+      --force-shortcuts  override keyboard shortcuts that are already bound
+      --dock-apps LIST   comma separated .desktop ids to pin in the dock
+      --replace-css      overwrite gtk.css instead of updating the managed block
+      --no-packages      never call pacman (only report missing packages)
+      --no-theme         leave the GTK theme untouched
+      --no-icons         leave the icon theme untouched
+      --no-dock          leave Plank untouched
+      --no-colors        install the colour system but do not run it now
+      --no-shortcuts     do not touch the Super-key shortcuts
+      --verbose
+```
+
+Typical variants:
+
+```bash
+# want the layout only, no package installs, no dock
+./install.sh --no-packages --no-dock
+
+# keep the theme/icons I already configured
+./install.sh --no-theme --no-icons
+
+# pin two extra applications in the dock
+./install.sh --dock-apps "firefox.desktop,obsidian.desktop"
+
+# look before you leap
+./install.sh --dry-run --verbose
+```
+
+## 4. Dependencies
+
+The installer reports what is missing and offers to install it. Package names
+are Arch/CachyOS names; everything except the four AUR entries below is in the
+official repositories.
+
+### Required
+
+| Package | Why |
+|---------|-----|
+| `xfce4-panel`, `xfconf`, `xfce4-session`, `xfwm4`, `xfce4-settings` | the desktop itself (already installed) |
+| `python` | wallpaper colour extraction |
+| `python-pillow` | decodes the wallpaper image |
+| `x11-utils` | `xprop`, to find the active workspace |
+| `util-linux` | `flock`, serialises colour updates |
+| `xfce4-whiskermenu-plugin` | left panel application menu |
+| `xfce4-genmon-plugin` | right panel CPU/RAM readout |
+| `xfce4-clipman-plugin` | right panel clipboard history |
+| `xfce4-pulseaudio-plugin` | right panel volume control |
+| `ttf-firacode-nerd` (`extra`) | Nerd Font glyphs used by the widgets |
+
+`xfce4-panel` itself provides the `clock`, `pager`, `separator` and `systray`
+plugins, nothing extra is needed for those.
+
+### Optional
+
+| Package | Why | Source |
+|---------|-----|--------|
+| `plank-reloaded` | the dock from the reference screenshot (Plank Reloaded) | AUR, binary is called `plank` |
+| `plank` | classic Plank, works with the same configuration | `extra` |
+| `catppuccin-gtk-theme-git` or `catppuccin-gtk-theme-mocha` | Catppuccin Mocha GTK theme | AUR |
+| `yamis-icon-theme-git` | YAMIS icon set from the reference | AUR |
+| `bibata-cursor-theme` | cursor theme that matches the screenshot | AUR |
+| `libnotify` | `notify-send` for the colour watcher's messages | `extra` |
+
+If an AUR-only asset is missing, the installer does **not** build it — it
+prints the `yay -S …` command and continues with the rest of the rice, which
+works fine with any dark theme/icon set.
+
+## 5. Where things go
+
+| Path | Content |
+|------|---------|
+| `~/.local/share/xfce4-panel-rice/` | installed copy of `config/`, `scripts/`, `genmon/`, `lib/` |
+| `~/.local/bin/xfce4-panel-rice-colors` | apply the wallpaper colours once |
+| `~/.local/bin/xfce4-panel-rice-watcher` | the foreground watcher (autostart runs it) |
+| `~/.local/bin/xfce4-panel-rice-watcher-toggle` | `on` / `off` / `status` / toggle |
+| `~/.local/bin/xfce4-panel-rice-diagnose` | `scripts/validate.sh` |
+| `~/.local/state/xfce4-panel-rice/install.env` | what the install changed (panel/plugin ids, geometry) |
+| `~/.local/state/xfce4-panel-rice/xfconf-previous.tsv` | every xfconf property as it was before the install |
+| `~/.local/state/xfce4-panel-rice/backups/<timestamp>/` | XML + `gtk.css` + plank backups |
+| `~/.local/state/xfce4-panel-rice/dock-previous.tsv` | plank GSettings values before the install |
+| `~/.config/gtk-3.0/gtk.css` | panel stylesheet (one managed block) |
+| `~/.config/autostart/xfce4-panel-rice-colors.desktop` | starts the colour watcher |
+| `~/.config/autostart/xfce4-panel-rice-dock.desktop` | starts the dock (only if no plank autostart exists) |
+| `~/.config/plank/dock1/launchers/*.dockitem` | dock launchers created by the installer |
+
+No system file is modified. No network, DNS, firewall, bootloader, driver,
+shell or browser configuration is read or written.
+
+## 6. Uninstall / restore
+
+```bash
+./uninstall.sh            # asks once, then removes everything and restores
+./uninstall.sh --dry-run  # show what would be removed
+./uninstall.sh --purge    # also delete the backups in ~/.local/state
+```
+
+`uninstall.sh` replays `xfconf-previous.tsv` in reverse order, so panels,
+plugins, shortcuts, workspace count, theme and compositing return to their
+previous values, including properties that did not exist before (they are
+removed again). Your own `gtk.css` rules stay; the rice block is stripped.
+
+To roll back to an earlier state instead (for example after a broken
+experiment):
+
+```bash
+./restore-backup.sh --list     # show the backups
+./restore-backup.sh --latest   # restore the newest one
+./restore-backup.sh --dir ~/.local/state/xfce4-panel-rice/backups/20260101T120000Z
+```
+
+Backups contain the four xfconf XML channels, `gtk.css` and the plank
+configuration; they are re-applied through `xfconf-query` (an XML file cannot
+simply be copied back while `xfconfd` is running). The script stops the panel
+for the import and starts it again afterwards; log out/in once so that every
+daemon re-reads its channel.
+
+## 7. Things worth knowing
+
+* **X11 only.** On a Wayland session the installer refuses to run — the rice
+  relies on Xfwm4 key grabs and `xprop`.
+* **Existing panels** are reused when possible. Panels that do not fit the
+  three-panel layout are detached from the active panel list (their
+  configuration is kept) and restored by the uninstaller. Use
+  `--keep-extra-panels` if you would rather keep them visible.
+* **Your wallpaper is never changed.** The rice only reads it.
+* **The panel blinks once** when a new wallpaper colour set is applied; the
+  watcher suppresses restarts when the colour change is below 1.5 %.
+* **Multi-monitor**: the geometry uses the primary output's width. On mixed
+  setups set `RICE_SCREEN_WIDTH=1920 ./install.sh` or use `--screen-width`.

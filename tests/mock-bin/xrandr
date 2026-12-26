@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Mock xrandr: one connected 1920x1080 output.
+cat <<'OUT'
+Screen 0: minimum 8 x 8, current 1920 x 1080, maximum 32767 x 32767
+eDP-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 344mm x 194mm
+   1920x1080     60.02*+
+OUT
+exit 0
