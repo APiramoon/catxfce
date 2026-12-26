@@ -1,7 +1,7 @@
 # Validation report
 
 **Date:** 2026-12-26
-**Code under test:** commit `__CODE_COMMIT__` on branch `arena/afb9099c-catxfce`
+**Code under test:** commit `d9eb2bc` on branch `arena/afb9099c-catxfce`
 (based on `8e4fbe0`, which merged PR #2)
 **Report status:** A and B complete, **C not performed** — see below.
 
