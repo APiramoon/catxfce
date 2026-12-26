@@ -408,6 +408,90 @@ PY
 }
 
 # ---------------------------------------------------------------------------
+# Dock variants: Plank Reloaded vs classic Plank
+# ---------------------------------------------------------------------------
+
+dock_variant_tests() {
+    local dock_out rc
+
+    group "Unit: setup-dock.sh --dock-variant classic"
+    new_sandbox unit-dock-classic
+    dock_out=$("$REPO_ROOT/scripts/setup-dock.sh" --dock-variant classic --no-start 2>&1)
+    printf '%s\n' "$dock_out" | grep -q 'classic Plank' \
+        && ok "classic Plank is reported, not silently substituted" \
+        || bad "classic Plank was not reported"
+    printf '%s\n' "$dock_out" | grep -q 'plank-reloaded' \
+        && ok "the Plank Reloaded upgrade path is printed" \
+        || bad "no Plank Reloaded upgrade path in the output"
+    check_eq "classic Plank keeps gap-size 0 (Reloaded-only meaning)" "0" \
+        "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ gap-size)"
+    check_eq "classic variant still applies the measured icon size" "28" \
+        "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ icon-size)"
+    check_contains "the variant is recorded for uninstall/restore" \
+        "$XDG_STATE_HOME/xfce4-panel-rice/install.env" "RICE_DOCK_VARIANT=classic"
+
+    group "Unit: setup-dock.sh --dock-variant reloaded"
+    new_sandbox unit-dock-reloaded
+    rc=0
+    "$REPO_ROOT/scripts/setup-dock.sh" --dock-variant reloaded --no-start >/dev/null 2>&1 || rc=$?
+    check_eq "reloaded variant exits cleanly" "0" "$rc"
+    check_eq "reloaded variant applies the 19 px floating gap" "19" \
+        "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ gap-size)"
+    check_eq "reloaded variant sets the Matte theme" "'Matte'" \
+        "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ theme)"
+    check_eq "reloaded variant keeps the dock centred at the bottom" "'bottom'|'center'" \
+        "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ position)|$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ alignment)"
+    check_contains "the detected variant is recorded" \
+        "$XDG_STATE_HOME/xfce4-panel-rice/install.env" "RICE_DOCK_VARIANT=reloaded"
+
+    group "Unit: setup-dock.sh auto-detection"
+    new_sandbox unit-dock-auto
+    # the mock pacman reports plank-reloaded, the mock gsettings exposes the
+    # Reloaded-only anchor-docklets key: both signals must lead to "reloaded"
+    "$REPO_ROOT/scripts/setup-dock.sh" --no-start >/dev/null 2>&1 || true
+    check_contains "auto-detection identifies Plank Reloaded" \
+        "$XDG_STATE_HOME/xfce4-panel-rice/install.env" "RICE_DOCK_VARIANT=reloaded"
+    check_eq "auto-detection applies the measured gap" "19" \
+        "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ gap-size)"
+
+    group "Unit: verify-desktop.sh (read-only diagnostic)"
+    new_sandbox unit-verify
+    store_set xfce4-panel /panels int 3
+    store_set xfce4-panel /panels/panel-1/size uint 40
+    gsettings set net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ icon-size 28
+    local g_before x_before out rc2
+    g_before=$(md5sum <"$MOCK_GSETTINGS_STORE")
+    x_before=$(md5sum <"$MOCK_XFCONF_STORE")
+    out=$("$REPO_ROOT/scripts/verify-desktop.sh" --no-color 2>&1)
+    rc2=$?
+    printf '%s\n' "$out" | grep -q '^  PASS' \
+        && ok "reports individual PASS checks" \
+        || bad "no PASS lines in the report"
+    printf '%s\n' "$out" | grep -Eq '^  (FAIL|WARNING)' \
+        && ok "reports FAIL/WARNING checks" \
+        || bad "no FAIL/WARNING lines in the report"
+    printf '%s\n' "$out" | grep -q 'result:' \
+        && ok "prints a summary verdict" \
+        || bad "no summary verdict"
+    if [ "$rc2" -eq 0 ] || [ "$rc2" -eq 1 ]; then
+        ok "exit code reflects the verdict ($rc2)"
+    else
+        bad "unexpected exit code $rc2"
+    fi
+    check_eq "gsettings store untouched" "$g_before" "$(md5sum <"$MOCK_GSETTINGS_STORE")"
+    check_eq "xfconf store untouched" "$x_before" "$(md5sum <"$MOCK_XFCONF_STORE")"
+    check "never writes xfconf/gsettings" bash -c \
+        "! grep -Eq '^[[:space:]]*[^#]*(gsettings[[:space:]]+(set|reset)|xfconf-query[^|]*-s[[:space:]])' \
+         '$REPO_ROOT/scripts/verify-desktop.sh'"
+    check "never installs or restarts anything" bash -c \
+        "! grep -Eq '^[[:space:]]*(sudo[[:space:]]+)?(pacman[[:space:]]+-S|yay|systemctl|pkill|killall|xfce4-panel[[:space:]]+(-r|--restart))' \
+         '$REPO_ROOT/scripts/verify-desktop.sh'"
+    check "does not touch networking" bash -c \
+        "! grep -Eq '^[[:space:]]*[^#]*(nmcli|ip[[:space:]]+(link|addr|route)|systemd-resolve|resolvectl|iptables|nft)' \
+         '$REPO_ROOT/scripts/verify-desktop.sh'"
+}
+
+# ---------------------------------------------------------------------------
 # Integration: install → validate → re-install → uninstall
 # ---------------------------------------------------------------------------
 integration_fresh() {
@@ -501,6 +585,10 @@ PY
         "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ icon-size)"
     check_eq "dock position" "'bottom'" \
         "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ position)"
+    check_eq "dock theme is Matte" "'Matte'" \
+        "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ theme)"
+    check_eq "dock floats 19 px above the edge (Reloaded gap-size)" "19" \
+        "$(gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ gap-size)"
 
     check_eq "Super+E opens Thunar" "thunar" \
         "$(store_get xfce4-keyboard-shortcuts '/commands/custom/<Super>e')"
@@ -510,8 +598,10 @@ PY
         "$(store_get xfce4-keyboard-shortcuts '/xfwm4/custom/<Super>Left')"
     check_eq "Super+D shows the desktop" "show_desktop_key" \
         "$(store_get xfce4-keyboard-shortcuts '/xfwm4/custom/<Super>d')"
-    check_eq "four workspaces" "4" "$(store_get xfwm4 /general/workspace_count)"
-    check_eq "workspace names" "1|2|3|4" "$(store_get xfwm4 /general/workspace_names)"
+    check_eq "five workspaces (one pager dot each)" "5" "$(store_get xfwm4 /general/workspace_count)"
+    check_eq "workspace names" "1|2|3|4|5" "$(store_get xfwm4 /general/workspace_names)"
+    check_eq "Super+5 switches to the fifth workspace" "workspace_5_key" \
+        "$(store_get xfce4-keyboard-shortcuts '/xfwm4/custom/<Super>5')"
 
     group "Integration: idempotency"
     local count_before css_before
@@ -611,6 +701,7 @@ main() {
     printf 'repository: %s\n' "$REPO_ROOT"
 
     unit_tests
+    dock_variant_tests
     integration_fresh
     integration_migration
 

@@ -11,8 +11,15 @@ one monitor, an existing XFCE session with at least one panel.
 
 ```bash
 cd catxfce
-./install.sh            # watch the output; note the backup directory it prints
+./scripts/verify-desktop.sh      # 0. read-only state check (before)
+./install.sh                     # watch the output; note the backup directory
+./scripts/verify-desktop.sh      # 0. read-only state check (after)
 ```
+
+Step 0 is the only automated part of this checklist: it inspects the running
+session (distribution, X11, XFCE, plugins, stylesheet, themes, font, dock,
+watcher, genmon, shortcuts, backups) and prints PASS / WARNING / FAIL per item.
+It never changes a setting. Everything after step 0 needs your eyes.
 
 ## 1. Installer behaviour
 
@@ -41,7 +48,7 @@ the numbers come from.
       wallpaper is visible through the fill (compare a bright and a dark wallpaper)
 - [ ] Icons read as 12–16 px glyphs inside the 40 px row, text is not clipped
 - [ ] The five dots are 10 px wide with a 16 px pitch and the active one is
-      brighter than the others
+      brighter than the others (`visual-specification.md` §5.2)
 - [ ] No panel disappears when a window is maximised on the active workspace (struts work)
 
 ## 3. Persistence
@@ -86,15 +93,22 @@ the numbers come from.
 
 - [ ] A bottom centred dock is visible with 28 px icons on a 38 px pitch and a
       thin separator after the second launcher
-- [ ] The dock pill is a dark translucent rounded rectangle floating ~19 px
-      above the bottom edge (`theme=Matte`); if the installed Plank build has no
-      Matte theme it falls back to another one — pick the closest in
-      `plank --preferences` and note it
+- [ ] `gsettings list-keys net.launchpad.plank.dock.settings | grep -x anchor-docklets`
+      prints a key → this is **Plank Reloaded** (the variant the rice targets).
+      No output → classic Plank; the installer says so and refuses to fake the
+      Reloaded-only settings (`sudo pacman -Rns plank && yay -S plank-reloaded`)
+- [ ] The dock pill is a dark translucent rounded rectangle (`theme=Matte`);
+      the reference is 12 px radius, `Matte` is ~8 px — if another installed
+      theme looks closer, pick it in `plank --preferences` and note it
+- [ ] The dock floats: `gsettings get … gap-size` → `19` on Plank Reloaded.
+      The reference **crops** this area, so 19 px is a choice, not a
+      measurement — `./scripts/setup-dock.sh --gap-size 0` makes it flush
 - [ ] The running indicator under an open application is visible; its colour
       comes from the Plank theme, not from this repository
 - [ ] Launchers open the expected applications
 - [ ] After logout/reboot the dock starts on its own, exactly once (no double dock)
 - [ ] `gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ position` → `'bottom'`
+- [ ] …` theme` → `'Matte'`, … ` icon-size` → `28`, … ` zoom-percent` → `140`
 - [ ] If Plank Reloaded was installed: `plank --version` reports the reloaded build and the dock still behaves
 
 ## 7. Shortcuts
@@ -105,17 +119,24 @@ Press each combination with a window focused:
 - [ ] `Super+E` → Thunar, `Super+Return` → terminal (your default one)
 - [ ] `Super+D` → show desktop, `Super+L` → lock screen
 - [ ] `Super+Space` → application finder, `Super+Tab` → window switcher
-- [ ] `Super+1..4` → workspaces 1–4, `Super+Shift+1..4` → move window to workspace
+- [ ] `Super+1..5` → workspaces 1–5, `Super+Shift+1..5` → move window to workspace
 - [ ] `Super+Left/Right` → tile, `Super+Up` → maximise, `Super+Down` → restore/minimise, `Super+Q` → close window
-- [ ] Exactly 4 workspaces exist; renaming them in the settings does not break the bindings
+- [ ] Exactly 5 workspaces exist (one pager dot each); renaming them in the
+      settings does not break the bindings
 - [ ] No binding collides with an existing one — if the installer reported
       `kept existing bindings for: …`, decide per binding whether to re-run with
       `--force-shortcuts`
 
 ## 8. Theme, icons, fonts
 
-- [ ] `xfconf-query -c xsettings -p /Net/ThemeName` is a Catppuccin variant (or your conscious choice)
-- [ ] Icon theme is YAMIS (or your conscious choice); no missing-icon placeholders in the tray
+- [ ] `xfconf-query -c xsettings -p /Net/ThemeName` names a directory that
+      really exists with a `gtk-3.0/gtk.css` inside — expected:
+      `/usr/share/themes/catppuccin-mocha-<accent>-standard+default`
+      (the AUR package installs lowercase `+`-separated names, no `Dark` suffix)
+- [ ] Icon theme is `yet-another-monochrome-icon-set` (YAMIS) and
+      `/usr/share/icons/yet-another-monochrome-icon-set/index.theme` exists;
+      no missing-icon placeholders in the tray. GTK applications may still fall
+      back to hicolor icons — YAMIS is a Plasma set
 - [ ] Genmon widget shows CPU and RAM glyphs (no tofu boxes) — `ttf-firacode-nerd` present
 - [ ] Your global font settings are unchanged compared to before the install
 
@@ -139,6 +160,7 @@ Press each combination with a window focused:
 If something is off, capture:
 
 ```bash
+./scripts/verify-desktop.sh --no-color
 xfce4-panel --version; echo "$XDG_SESSION_TYPE $DISPLAY"
 xfce4-panel-rice-diagnose
 xfconf-query -c xfce4-panel -l

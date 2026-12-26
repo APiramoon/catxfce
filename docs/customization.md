@@ -37,7 +37,7 @@ RICE_LEN_RIGHT=690       # right pill
 RICE_PANEL_SIZE=40       # row height
 RICE_ICON_SIZE=16        # fixed icon size (reference glyphs measure 12-16 px)
 RICE_PANEL_TOP=10        # distance to the screen edge
-RICE_PANEL_GAP=10        # gap between the three panels
+RICE_PANEL_GAP=15        # gap between the three panels (10 px at 1280)
 ```
 
 For another screen width everything is scaled proportionally, so the
@@ -134,7 +134,7 @@ alone. Colours are derived from the image with the upstream algorithm
 (saturation-weighted hue clustering, Catppuccin-compatible light/dark
 balance); no network, no API, no location data.
 
-Defaults if no wallpaper can be read: accent `#cba6f7`, background `#1e1e2e`,
+Defaults if no wallpaper can be read: accent `#cba6f7`, background `#090e15`,
 foreground `#cdd6f4` (Catppuccin Mocha). A missing, unreadable or corrupt image
 never breaks the panel — the script falls back to those values and exits with
 code 2 (no wallpaper) or 0 (image could not be decoded).
@@ -153,6 +153,17 @@ browser. Only applications that are installed are pinned. Add more:
 ./install.sh --dock-apps "firefox.desktop,obsidian.desktop"
 ```
 
+Two keys are not in that table because they need the variant:
+
+* `gap-size` — the float distance from the screen edge. `scripts/setup-dock.sh`
+  sets **19** on Plank Reloaded and **0** on classic/unknown builds (only
+  Reloaded interprets it as a screen-edge gap). The reference crops this area,
+  so 19 px is a choice: `./scripts/setup-dock.sh --gap-size 0` makes the dock
+  flush.
+* the dock variant itself — detected from `pacman -Qq plank-reloaded`, the
+  Reloaded-only `anchor-docklets` key, or the shipped `Minimal` theme. Force it
+  with `./scripts/setup-dock.sh --dock-variant reloaded|classic`.
+
 The dock is only started by the installer's own autostart entry, and only if no
 `*plank*.desktop` autostart exists yet — an existing one is left alone.
 
@@ -167,8 +178,10 @@ Existing bindings are **never** overwritten silently: a conflict is reported and
 skipped, `--force-shortcuts` overrides it. Either way the previous value is
 recorded and restored by `uninstall.sh`.
 
-`config/shortcuts/workspaces.conf` sets the workspace count (4) and names; the
-`Super+1..4` / `Super+Shift+1..4` bindings need exactly that many workspaces.
+`config/shortcuts/workspaces.conf` sets the workspace count (5 — one pager dot
+per workspace, like the reference) and their names; the `Super+1..5` /
+`Super+Shift+1..5` bindings need exactly that many workspaces. Fewer workspaces
+leave a gap in the dot row.
 
 ## CPU/RAM widget
 

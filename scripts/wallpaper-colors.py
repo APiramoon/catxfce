@@ -63,7 +63,7 @@ BG_LIGHTNESS = "auto"
 # that ship in config/gtk/gtk.css.in, i.e. Catppuccin Mocha).
 DEFAULT_ACCENT = "#cba6f7"
 DEFAULT_FG = "#cdd6f4"
-DEFAULT_BG = "#1e1e2e"
+DEFAULT_BG = "#090e15"   # fitted from the reference (see visual-specification §4.2)
 
 XFCONF_CHANNEL = "xfce4-desktop"
 SAMPLE_SIZE = (64, 64)

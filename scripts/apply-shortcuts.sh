@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Configure the Super-key navigation shortcuts and make sure four workspaces
+# Configure the Super-key navigation shortcuts and make sure five workspaces
 # exist.
 #
 # * bindings live in config/shortcuts/super-keys.tsv

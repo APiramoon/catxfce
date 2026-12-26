@@ -113,9 +113,9 @@ xfconf-query -c xfce4-keyboard-shortcuts -l | grep -i super
 * `Super` alone: some setups bind it in the *window manager* namespace
   (`xfwm4/custom/Super`). Remove that one in Settings → Keyboard → Application
   Shortcuts, or run `./install.sh --force-shortcuts`.
-* `Super+1..4` need four workspaces: `xfconf-query -c xfwm4 -p /general/workspace_count`
-  must print `4`. Change it in Settings → Workspaces, or re-run
-  `scripts/apply-shortcuts.sh`.
+* `Super+1..5` need five workspaces: `xfconf-query -c xfwm4 -p /general/workspace_count`
+  must print `5` (the centre pill shows one dot per workspace). Change it in
+  Settings → Workspaces, or re-run `scripts/apply-shortcuts.sh`.
 * After a change, `xfsettingsd` re-registers grabs automatically; a logout is
   the reliable way to make every grab active.
 
@@ -128,8 +128,15 @@ ls ~/.config/plank/dock1/launchers
 gsettings get net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/ position
 ```
 
-* Not installed: `sudo pacman -S plank` (or the AUR `plank-reloaded`), then
-  `./install.sh --no-packages`.
+* Not installed: install **Plank Reloaded** (`yay -S plank-reloaded`, or
+  `plank-reloaded-git` from Chaotic-AUR), then `./install.sh --no-packages`.
+  Do **not** install classic `plank` from `extra`: it conflicts with Reloaded
+  and cannot reproduce the reference dock (no screen-edge gap, no
+  `anchor-docklets`).
+* Wrong build: `gsettings list-keys net.launchpad.plank.dock.settings | grep -x anchor-docklets`
+  prints a key only on Plank Reloaded. Switch with
+  `sudo pacman -Rns plank && yay -S plank-reloaded` and re-run
+  `./scripts/setup-dock.sh`.
 * Installed but not running: `plank &` once; it is started at login by
   `~/.config/autostart/xfce4-panel-rice-dock.desktop` (installed only if no
   plank autostart existed before).

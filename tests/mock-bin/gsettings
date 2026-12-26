@@ -2,6 +2,7 @@
 """Minimal gsettings stand-in for the test harness (plank dock keys only).
 
     gsettings list-schemas
+    gsettings list-keys SCHEMA[:PATH]
     gsettings get SCHEMA[:PATH] KEY
     gsettings reset SCHEMA[:PATH] KEY
     gsettings set SCHEMA[:PATH] KEY VALUE
@@ -21,21 +22,41 @@ from pathlib import Path
 STORE = Path(os.environ.get("MOCK_GSETTINGS_STORE",
                             str(Path.home() / ".mock" / "gsettings.json")))
 
+# Key set and defaults mirror the schema shipped by Plank Reloaded
+# (data/net.launchpad.plank.gschema.xml).  Reloaded-only keys such as
+# `anchor-docklets` and `gap-size` are present on purpose: the rice uses them
+# to tell Reloaded from classic Plank (`gsettings list-keys`).
+DOCK_DEFAULTS = {
+    "alignment": "'center'",
+    "anchor-docklets": "true",
+    "anchor-files": "false",
+    "auto-pinning": "true",
+    "bring-to-current-workspace": "false",
+    "current-workspace-only": "false",
+    "dock-items": "['firefox.dockitem']",
+    "gap-size": "0",
+    "hide-delay": "300",
+    "hide-mode": "'intelligent'",
+    "icon-size": "48",
+    "items-alignment": "'center'",
+    "lock-items": "false",
+    "offset": "0",
+    "position": "'bottom'",
+    "pressure-reveal": "true",
+    "preview-delay": "0",
+    "preview-size": "100",
+    "previews-enabled": "false",
+    "restrict-to-monitor": "false",
+    "show-dock-item": "false",
+    "theme": "'Default'",
+    "tooltips-enabled": "true",
+    "unhide-delay": "0",
+    "zoom-enabled": "true",
+    "zoom-percent": "150",
+}
+
 DEFAULTS = {
-    "net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/": {
-        "icon-size": "48",
-        "gap-size": "0",
-        "hide-mode": "'intelligent'",
-        "position": "'bottom'",
-        "alignment": "'center'",
-        "theme": "'Transparent'",
-        "lock-items": "false",
-        "zoom-enabled": "true",
-        "zoom-percent": "120",
-        "current-workspace-only": "false",
-        "restrict-to-monitor": "false",
-        "dock-items": "['firefox.dockitem']",
-    },
+    "net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/": DOCK_DEFAULTS,
     "net.launchpad.plank:": {
         "enabled-docks": "['dock1']",
     },
@@ -67,6 +88,19 @@ def main(argv: list[str]) -> int:
 
     if cmd == "list-schemas":
         print("\n".join(SCHEMAS))
+        return 0
+
+    if cmd == "list-keys":
+        if len(argv) < 2:
+            fail("gsettings list-keys: missing schema")
+        schema = argv[1]
+        if schema not in DEFAULTS:
+            # relocatable schemas are stored with a path suffix ("schema:path")
+            matches = [k for k in DEFAULTS if k.startswith(schema + ":")]
+            if not matches:
+                fail(f"No such schema \u201c{schema}\u201d")
+            schema = matches[0]
+        print("\n".join(sorted(DEFAULTS[schema])))
         return 0
 
     if cmd in ("get", "set", "reset"):

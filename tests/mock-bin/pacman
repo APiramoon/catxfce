@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
 # Mock pacman: refuse -Si lookups (so no AUR-only package is "available") and
 # accept -S without doing anything.
+#
+# -Qq answers as if Plank Reloaded were installed (that is the configuration
+# the rice targets); classic `plank` is reported as absent, so the scripts are
+# exercised through the "Reloaded" branch.
 case ${1:-} in
+    -Qq)
+        case ${2:-} in
+            plank-reloaded) printf 'plank-reloaded\n'; exit 0 ;;
+            *) exit 1 ;;
+        esac
+        ;;
     -Si) exit 1 ;;
     -S*) exit 0 ;;
 esac

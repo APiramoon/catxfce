@@ -11,10 +11,10 @@ Mocha GTK theme, YAMIS icons, FiraCode Nerd Font, Whisker Menu, GenMon CPU/RAM
 readout, Plank Reloaded dock.
 
 ```
-┌─ left ─────────────────────┐  ┌─ centre ───┐  ┌─ right ─────────────────────┐
-│ moon · 15-12 | 23:59 · 13° │  │ ● ● ● ●    │  │ cpu/ram · clip · tray · vol │
-└────────────────────────────┘  └────────────┘  └─────────────────────────────┘
-  (three floating pills, 15 px gaps, 40 px tall, no outline)
+┌─ left ─────────────────────┐  ┌─ centre ─────┐  ┌─ right ─────────────────────┐
+│ moon · 15-12 | 23:59 · 13° │  │ ● ● ● ● ●    │  │ cpu/ram · clip · tray · vol │
+└────────────────────────────┘  └──────────────┘  └─────────────────────────────┘
+  (three floating pills, 15 px gaps, 40 px tall, 6 px radius, no outline)
 ```
 
 ## What it does
@@ -30,17 +30,18 @@ readout, Plank Reloaded dock.
   are read from `xfconf`, never assumed.
 * **Styling** — one managed block in `~/.config/gtk-3.0/gtk.css`: 6 px radius,
   no outline, translucent fill (alpha 0.80) that lets the wallpaper tint the
-  pills, accent-coloured symbolic icons, 10 px workspace dots on a 16 px pitch.
-  Your own CSS rules are preserved.
+  pills, accent-coloured symbolic icons, five 10 px workspace dots on a 16 px
+  pitch. Your own CSS rules are preserved.
 * **Dynamic colours** — a small offline Pillow script samples the current
   wallpaper and rewrites the three panel colours; an event-driven watcher
   follows wallpaper and workspace changes and restarts the panel only when the
   change is visible (> 1.5 %). On/off toggle included.
-* **Dock** — Plank (or Plank Reloaded), bottom, centred, 28 px icons on a
-  38 px pitch, separator after the second launcher, launchers only for
-  applications that actually exist.
+* **Dock** — **Plank Reloaded**, bottom, centred, 28 px icons on a 38 px pitch,
+  separator after the second launcher, launchers only for applications that
+  actually exist. Classic Plank is detected and reported, never installed as a
+  silent substitute; the two packages conflict.
 * **Shortcuts** — the complete Super-key set (menu, terminal, files, show
-  desktop, lock, app finder, window switch, workspaces, move-to-workspace,
+  desktop, lock, app finder, window switch, five workspaces, move-to-workspace,
   tiling, maximise, close). Existing bindings are never overwritten silently.
 * **Reversible** — timestamped backups, a property snapshot, an uninstaller
   that restores the previous configuration and a restore-backup script.
@@ -50,8 +51,9 @@ readout, Plank Reloaded dock.
 ```bash
 git clone https://github.com/APiramoon/catxfce.git
 cd catxfce
+./scripts/verify-desktop.sh  # read-only: is this machine ready for the rice?
 ./install.sh                 # asks before installing packages
-xfce4-panel-rice-diagnose    # 60+ checks
+./scripts/verify-desktop.sh  # read-only: did everything land?
 ```
 
 Undo:
@@ -80,7 +82,7 @@ drivers, shells, browsers or unrelated XFCE settings.
 | [docs/customization.md](docs/customization.md) | layout numbers, panel composition, plugin properties, CSS tokens, colour CLI, dock, shortcuts |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | symptom → cause → fix, diagnostics, how to read the validator |
 | [docs/visual-specification.md](docs/visual-specification.md) | every number this rice is built from, measured from the reference screenshots, marked observable vs estimate |
-| [docs/validation-report.md](docs/validation-report.md) | what was tested, how, with what result, and which bugs that found |
+| [docs/validation-report.md](docs/validation-report.md) | what was tested (A: static, B: mock session, **C: real desktop — not performed**), with what result, and which bugs that found |
 | [docs/manual-verification.md](docs/manual-verification.md) | the checklist for the target machine (real X11 session) |
 
 ## Repository layout
@@ -92,7 +94,7 @@ restore-backup.sh         re-applies an install-time backup
 lib/common.sh             paths, logging, xfconf wrappers, backup + snapshot helpers
 config/panel/             layout.conf, items.conf, plugin + panel property tables
 config/gtk/gtk.css.in     panel stylesheet template (@ID_*@ tokens)
-config/shortcuts/         20 Super-key bindings, workspace layout
+config/shortcuts/         22 Super-key bindings, five-workspace layout
 config/dock/              plank preferences and launcher candidates
 config/autostart/         colour watcher and dock autostart templates
 scripts/apply-panels.sh   builds panels + plugins idempotently
@@ -108,7 +110,9 @@ scripts/xfconf-import.py   imports an xfconf XML channel safely
 scripts/validate.sh       the 60+ check validator behind xfce4-panel-rice-diagnose
 genmon/cpu-ram-mon.sh     CPU/RAM widget
 genmon/weather-mon.sh     temperature widget (opt-in location, no network by default)
-tests/                    mock-session test harness (119 checks)
+scripts/verify-desktop.sh read-only diagnostic for a real session (PASS/FAIL/WARNING)
+tools/measure-reference.py re-derives the measurements in the visual specification
+tests/                    mock-session test harness (143 checks)
 ```
 
 ## Testing
@@ -119,8 +123,14 @@ tests/run-tests.sh -v     # full output
 ```
 
 The harness needs no X server and touches nothing outside `tests/tmp/`.
-Current status: **119 passed, 0 failed**; see
+Current status: **143 passed, 0 failed**; see
 [docs/validation-report.md](docs/validation-report.md).
+
+Those 143 checks prove that the scripts write the intended configuration into
+an empty mocked environment and undo it again. They do **not** prove that a
+panel or a dock renders: this repository has never been run on a real XFCE
+desktop from the build environment, and the report says so in section C. The
+read-only `scripts/verify-desktop.sh` exists to close that gap on your machine.
 
 ## Credits and licence
 

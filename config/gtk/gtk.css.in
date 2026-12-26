@@ -22,7 +22,11 @@
 /* ---- dynamic wallpaper colours ------------------------------------------ */
 /* >>> xfce4-panel-rice: colors >>> */
 @define-color panel-accent-color #cba6f7;
-@define-color panel-bg-color #1e1e2e;
+/* initial value = Catppuccin Mocha base fitted to the reference capture
+ * (alpha 0.80 over #090e15).  wallpaper-colors.py replaces it with the
+ * dominant dark hue of the current wallpaper; without a wallpaper this value
+ * stays, which is exactly what the screenshot shows. */
+@define-color panel-bg-color #090e15;
 @define-color panel-fg-color alpha(#cdd6f4, 0.8);
 /* <<< xfce4-panel-rice: colors <<< */
 

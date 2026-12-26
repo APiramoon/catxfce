@@ -22,10 +22,12 @@ Super	command	xfce4-popup-whiskermenu	Application menu
 <Super>2	xfwm4	workspace_2_key	Workspace 2
 <Super>3	xfwm4	workspace_3_key	Workspace 3
 <Super>4	xfwm4	workspace_4_key	Workspace 4
+<Super>5	xfwm4	workspace_5_key	Workspace 5
 <Super><Shift>1	xfwm4	move_window_workspace_1_key	Move window to workspace 1
 <Super><Shift>2	xfwm4	move_window_workspace_2_key	Move window to workspace 2
 <Super><Shift>3	xfwm4	move_window_workspace_3_key	Move window to workspace 3
 <Super><Shift>4	xfwm4	move_window_workspace_4_key	Move window to workspace 4
+<Super><Shift>5	xfwm4	move_window_workspace_5_key	Move window to workspace 5
 <Super>Left	xfwm4	tile_left_key	Tile window to the left
 <Super>Right	xfwm4	tile_right_key	Tile window to the right
 <Super>Up	xfwm4	maximize_window_key	Maximize window

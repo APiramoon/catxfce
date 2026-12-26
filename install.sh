@@ -266,43 +266,121 @@ pacman_has_pkg() {
     pacman -Si "$1" >/dev/null 2>&1
 }
 
-if [ "$DO_THEME" = 1 ] && ! ls -d /usr/share/themes/Catppuccin* "$HOME/.themes/Catppuccin"* \
-        "$HOME/.local/share/themes/Catppuccin"* >/dev/null 2>&1; then
+# Catppuccin Mocha: AUR-only (upstream catppuccin/gtk is archived).  The AUR
+# package installs /usr/share/themes/catppuccin-mocha-<accent>-standard+default,
+# i.e. *lowercase* names - compare case-insensitively, never assume a name.
+catppuccin_theme_dir() {
+    local d
+    for d in /usr/share/themes "$HOME/.local/share/themes" "$HOME/.themes" \
+             /usr/local/share/themes; do
+        [ -d "$d" ] || continue
+        find "$d" -maxdepth 1 -mindepth 1 -type d -iname '*catppuccin*mocha*' -print -quit 2>/dev/null
+    done
+}
+if [ "$DO_THEME" = 1 ] && [ -z "$(catppuccin_theme_dir)" ]; then
     if pacman_has_pkg catppuccin-gtk-theme-mocha; then
-        if [ "$DO_PACKAGES" = 1 ] && confirm "Install catppuccin-gtk-theme-mocha?"; then
+        if [ "$DO_PACKAGES" = 1 ] && confirm "Install catppuccin-gtk-theme-mocha (AUR/Chaotic-AUR)?"; then
             install_packages catppuccin-gtk-theme-mocha || warn "could not install the theme"
         fi
     else
-        warn "Catppuccin Mocha is not in your repositories."
+        warn "Catppuccin Mocha is not available in your configured repositories."
         warn "  AUR: yay -S catppuccin-gtk-theme-mocha   (or catppuccin-gtk-theme-git)"
+        warn "  The theme is applied only if its directory exists - see"
+        warn "  docs/installation.md#theme-and-icons."
     fi
 fi
 
-if [ "$DO_ICONS" = 1 ] && ! ls -d /usr/share/icons/[Yy][Aa][Mm][Ii][Ss]* \
-        "$HOME/.local/share/icons/[Yy][Aa][Mm][Ii][Ss]"* >/dev/null 2>&1; then
+# YAMIS: AUR-only (yamis-icon-theme-git).  The AUR package installs the icon
+# theme under the directory name `yet-another-monochrome-icon-set`, *not*
+# `YAMIS` - that directory name is what xsettings needs, so both are accepted.
+yamis_icon_dir() {
+    local d found
+    for d in /usr/share/icons "$HOME/.local/share/icons" "$HOME/.icons" \
+             /usr/local/share/icons; do
+        [ -d "$d" ] || continue
+        found=$(find "$d" -maxdepth 1 -mindepth 1 -type d \
+            \( -iname 'yamis*' -o -iname 'yet-another-monochrome-icon-set' \) \
+            -print -quit 2>/dev/null)
+        [ -n "$found" ] && { printf '%s\n' "$found"; return 0; }
+    done
+}
+if [ "$DO_ICONS" = 1 ] && [ -z "$(yamis_icon_dir)" ]; then
     if pacman_has_pkg yamis-icon-theme-git; then
-        if [ "$DO_PACKAGES" = 1 ] && confirm "Install yamis-icon-theme-git?"; then
+        if [ "$DO_PACKAGES" = 1 ] && confirm "Install yamis-icon-theme-git (AUR/Chaotic-AUR)?"; then
             install_packages yamis-icon-theme-git || warn "could not install YAMIS"
         fi
     else
-        warn "YAMIS is not in your repositories."
+        warn "YAMIS is not available in your configured repositories."
         warn "  AUR: yay -S yamis-icon-theme-git"
+        warn "  Installs ~/.local/share/icons/yet-another-monochrome-icon-set"
     fi
 fi
 
-if [ "$DO_DOCK" = 1 ] && ! have_cmd plank; then
-    if pacman_has_pkg plank-reloaded; then
-        if [ "$DO_PACKAGES" = 1 ] && confirm "Install plank-reloaded (Plank Reloaded)?"; then
-            install_packages plank-reloaded || warn "could not install plank-reloaded"
+# ---------------------------------------------------------------------------
+# Dock packages: Plank Reloaded first, classic Plank never silently
+# ---------------------------------------------------------------------------
+# The reference rice uses Plank Reloaded (zquestz/plank-reloaded).  Verified
+# facts that shape this block:
+#   * Reloaded installs the *same* binary name (`plank`) and the *same*
+#     GSettings schema (net.launchpad.plank[.dock.settings]) as classic Plank,
+#     so `command -v plank` says nothing about which one is installed;
+#   * the AUR packages are `plank-reloaded` (release) and `plank-reloaded-git`,
+#     both `Conflicts: plank` + `Provides: plank` — they cannot coexist with
+#     classic Plank;
+#   * Chaotic-AUR (enabled by default on CachyOS) carries `plank-reloaded-git`,
+#     so `pacman -Si` can legitimately find it beyond the official repos;
+#   * classic `plank` (repository: extra) does not implement the reference's
+#     floating offset and is therefore only mentioned, never installed here.
+plank_variant() {
+    if have_cmd pacman; then
+        if [ -n "$(pacman -Qq plank-reloaded 2>/dev/null)" ] \
+            || [ -n "$(pacman -Qq plank-reloaded-git 2>/dev/null)" ]; then
+            printf 'reloaded\n'; return 0
         fi
-    elif pacman_has_pkg plank; then
-        if [ "$DO_PACKAGES" = 1 ] && confirm "Install plank (official repository)?"; then
-            install_packages plank || warn "could not install plank"
+        if [ -n "$(pacman -Qq plank 2>/dev/null)" ]; then
+            printf 'classic\n'; return 0
         fi
-    else
-        warn "plank is not available — skipping the dock"
-        DO_DOCK=0
     fi
+    if [ -d /usr/share/plank/themes/Minimal ]; then
+        printf 'reloaded\n'; return 0
+    fi
+    printf 'absent\n'
+}
+
+if [ "$DO_DOCK" = 1 ]; then
+    case $(plank_variant) in
+        reloaded)
+            ok "dock: Plank Reloaded is already installed"
+            ;;
+        classic)
+            warn "dock: classic Plank is installed (package 'plank')"
+            warn "  it cannot reproduce the reference's floating pill (no gap-size"
+            warn "  semantics for the screen edge, no anchor-docklets)."
+            warn "  To use Plank Reloaded, remove the conflicting package first:"
+            warn "    sudo pacman -Rns plank && yay -S plank-reloaded"
+            warn "  The dock will still be configured, as classic as it is."
+            ;;
+        absent)
+            dock_pkg=""
+            for candidate in plank-reloaded plank-reloaded-git; do
+                if pacman_has_pkg "$candidate"; then dock_pkg=$candidate; break; fi
+            done
+            if [ -n "$dock_pkg" ]; then
+                if [ "$DO_PACKAGES" = 1 ] && confirm "Install $dock_pkg (Plank Reloaded)?"; then
+                    install_packages "$dock_pkg" || warn "could not install $dock_pkg"
+                elif [ "$DO_PACKAGES" = 0 ]; then
+                    warn "--no-packages: install Plank Reloaded yourself: sudo pacman -S $dock_pkg"
+                fi
+            else
+                warn "Plank Reloaded was not found in your repositories or Chaotic-AUR."
+                warn "  It is AUR-only on Arch:  yay -S plank-reloaded"
+                warn "  (classic 'plank' exists in extra but does not support the"
+                warn "   reference's floating dock offset - not installed automatically.)"
+                warn "  The dock step is skipped; rerun install.sh after installing it."
+                DO_DOCK=0
+            fi
+            ;;
+    esac
 fi
 
 # ---------------------------------------------------------------------------
@@ -491,6 +569,7 @@ fi
 cat <<EOF
 
 Next steps
+  * inspect the session:   ./scripts/verify-desktop.sh   (read-only, PASS/FAIL)
   * log out and back in once (or run 'xfce4-panel --restart') to be sure the
     panels, dock and colour watcher all start in the right order
   * toggle dynamic colours:  xfce4-panel-rice-watcher-toggle

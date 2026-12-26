@@ -310,28 +310,31 @@ else
 fi
 
 ws_count=$(xfconf_get "$RICE_CHANNEL_WM" /general/workspace_count 2>/dev/null || true)
-if [ "${ws_count:-0}" -ge 4 ] 2>/dev/null; then
-    pass "$ws_count workspaces available"
+if [ "${ws_count:-0}" -ge 5 ] 2>/dev/null; then
+    pass "$ws_count workspaces available (one pager dot each)"
 else
-    fails "only ${ws_count:-0} workspace(s) exist — Super+1..4 need at least 4"
+    fails "only ${ws_count:-0} workspace(s) exist — the reference's pager shows 5 dots and Super+1..5 need 5"
 fi
 
 # ---------------------------------------------------------------------------
 section "Theme, icons, fonts"
 theme=$(xfconf_get "$RICE_CHANNEL_XSETTINGS" /Net/ThemeName 2>/dev/null || true)
 icontheme=$(xfconf_get "$RICE_CHANNEL_XSETTINGS" /Net/IconThemeName 2>/dev/null || true)
+theme_dir=""
 for d in "$HOME/.themes" "$HOME/.local/share/themes" /usr/share/themes; do
-    [ -d "$d/$theme" ] && theme_found=1 && break
+    if [ -n "$theme" ] && { [ -f "$d/$theme/gtk-3.0/gtk.css" ] || [ -f "$d/$theme/gtk-2.0/gtkrc" ]; }; then
+        theme_dir="$d/$theme"; break
+    fi
 done
-if [ "${theme_found:-0}" = 1 ]; then
-    pass "GTK theme: $theme"
+if [ -n "$theme_dir" ]; then
+    pass "GTK theme: $theme ($theme_dir)"
 elif [ -n "$theme" ]; then
-    warns "GTK theme '$theme' is configured but not installed"
+    warns "GTK theme '$theme' is configured but not installed (no gtk-3.0/gtk.css) — GTK falls back to a default theme"
 else
     warns "no GTK theme configured"
 fi
 for d in "$HOME/.icons" "$HOME/.local/share/icons" /usr/share/icons; do
-    [ -d "$d/$icontheme" ] && icons_found=1 && break
+    if [ -n "$icontheme" ] && [ -f "$d/$icontheme/index.theme" ]; then icons_found=1; break; fi
 done
 if [ "${icons_found:-0}" = 1 ]; then
     pass "icon theme: $icontheme"
