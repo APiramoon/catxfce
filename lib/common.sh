@@ -60,6 +60,8 @@ warn()  { printf '%swarn%s %s\n' "$_C_YELLOW$_C_BOLD" "$_C_RESET" "$*" >&2; }
 err()   { printf '%sfail%s %s\n' "$_C_RED$_C_BOLD" "$_C_RESET" "$*" >&2; }
 step()  { printf '\n%s==>%s %s%s%s\n' "$_C_MAGENTA$_C_BOLD" "$_C_RESET" "$_C_BOLD" "$*" "$_C_RESET"; }
 dim()   { printf '%s%s%s\n' "$_C_DIM" "$*" "$_C_RESET"; }
+# Verbose-only output; RICE_VERBOSE=1 (or --verbose) enables it.
+vlog()  { if [ "${RICE_VERBOSE:-0}" = 1 ]; then dim "$*"; fi; }
 
 die() { err "$*"; exit 1; }
 
@@ -143,21 +145,49 @@ xfconf_paths() { # xfconf_paths <channel>
     xfconf-query -c "$1" -l 2>/dev/null | LC_ALL=C sort -u
 }
 
-# Set a property, creating it when needed. Arrays are passed as
-# "int[]" / "string[]" with items separated by '|'.
+# Set a property, creating it when needed.  Arrays are passed as
+# "int[]" / "string[]" with the items separated by '|'.
+#
+# Array handling, precisely -- this is what used to break installations:
+#   * xfconf-query has **no `-f` option**.  Forcing an array is `-a`
+#     (--force-array).  This helper used to emit `-f`, so every array write
+#     (`/panels`, `/panels/panel-N/plugin-ids`, the Whisker Menu `favorites`
+#     and `xfwm4/general/workspace_names`) failed on a real system with
+#     "Unknown option -f"; only the mocked CLI in tests/ accepted it.
+#   * `-a` is also what keeps a **one-element array** an array instead of
+#     letting xfconf collapse it into a scalar.
+#   * the type is emitted once, before the values:
+#         xfconf-query -c CH -p PATH -a -t string -s one -s two -n
+#   * an **empty array cannot be expressed** on the command line (there is no
+#     value that could carry the type).  Writing one is refused loudly;
+#     restoring/uninstalling an empty array resets the property instead
+#     (see xfconf-restore.py and xfconf_record_previous).
+#
+# A failed write is fatal on purpose: a half-applied panel configuration is
+# worse than a stopped installer, and install.sh must not report success
+# afterwards.  The message names the property, quotes xfconf's own error text
+# and shows the command that was run.
 xfconf_set() { # xfconf_set <channel> <path> <type> <value>
     local channel=$1 path=$2 type=$3 value=$4
-    local -a args=(-c "$channel" -p "$path")
+    local -a args=(-c "$channel" -p "$path") retry=()
+    local -a items=() clean=()
+    local base item out
 
     case $type in
         *'[]')
-            local base=${type%'[]'} item
-            local -a items=()
+            base=${type%'[]'}
             IFS='|' read -r -a items <<<"$value"
-            [ ${#items[@]} -gt 0 ] || die "empty array for $channel$path"
-            args+=(-f)
             for item in "${items[@]}"; do
-                args+=(-t "$base" -s "$item")
+                [ -n "$item" ] && clean+=("$item")
+            done
+            if [ ${#clean[@]} -eq 0 ]; then
+                die "refusing to write an empty array to ${channel}${path}" \
+                    "(${type}: xfconf-query cannot create an array without a value;" \
+                    "reset the property instead)"
+            fi
+            args+=(-a -t "$base")
+            for item in "${clean[@]}"; do
+                args+=(-s "$item")
             done
             ;;
         *)
@@ -166,14 +196,25 @@ xfconf_set() { # xfconf_set <channel> <path> <type> <value>
     esac
 
     args+=(-n)
-    xfconf-query "${args[@]}" >/dev/null 2>&1 || {
-        # Retry without --create: some xfconf versions reject -n on
-        # already existing properties of an array type.
-        local -a retry=()
-        for a in "${args[@]}"; do [ "$a" = "-n" ] || retry+=("$a"); done
-        xfconf-query "${retry[@]}" >/dev/null 2>&1 ||
-            die "xfconf-query failed: ${channel}${path} (${type})"
-    }
+    vlog "  xfconf-query ${args[*]}"
+    if out=$(xfconf-query "${args[@]}" 2>&1); then
+        return 0
+    fi
+
+    # Retry without --create: some xfconf versions reject -n on properties
+    # that already exist with an array type.
+    for item in "${args[@]}"; do
+        [ "$item" = "-n" ] || retry+=("$item")
+    done
+    if out=$(xfconf-query "${retry[@]}" 2>&1); then
+        return 0
+    fi
+
+    # Keep xfconf's own diagnosis: it says *why* the write failed.
+    out=${out//$'\n'/ }
+    [ -n "$out" ] || out="no output from xfconf-query"
+    die "xfconf-query failed: ${channel}${path} (${type}): ${out}" \
+        "[command: xfconf-query ${retry[*]}]"
 }
 
 xfconf_reset() { # xfconf_reset <channel> <path> [recursive]

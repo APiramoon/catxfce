@@ -139,6 +139,35 @@ foreground `#cdd6f4` (Catppuccin Mocha). A missing, unreadable or corrupt image
 never breaks the panel — the script falls back to those values and exits with
 code 2 (no wallpaper) or 0 (image could not be decoded).
 
+### Array properties (`string[]`, `int[]`)
+
+A few properties are arrays — `/panels` and `/panels/panel-N/plugin-ids`
+(`int[]`), Whisker Menu `favorites` (`string[]`), `xfwm4/general/workspace_names`
+(`string[]`). In the config tables they are written as a normal type plus items
+separated by `|`:
+
+```
+/plugin-ids	int[]	1|2|3|4
+favorites	string[]	thunar.desktop|firefox.desktop
+```
+
+`xfconf_set` (in `lib/common.sh`) translates that into
+
+```bash
+xfconf-query -c CHANNEL -p /path -a -t string -s thunar.desktop -s firefox.desktop -n
+```
+
+* `-a` (`--force-array`) is what makes xfconf store an array — including a
+  **one-element** array, which would otherwise be stored as a plain string.
+  `-f` is not an xfconf-query option at all; it used to be emitted here and
+  broke every array write on real systems.
+* the type is given once, before the values;
+* an empty array cannot be created on the command line (there is no value to
+  type). Restoring/uninstalling a property that *was* an empty array resets it
+  instead — the same thing `xfconf-query --reset` does.
+* a failed write is fatal and quotes xfconf's own error text, so
+  `./install.sh` never reports success after a rejected property.
+
 ## Dock
 
 `config/dock/gsettings.tsv` (`key<TAB>value`) is applied with

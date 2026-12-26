@@ -86,7 +86,7 @@ detail "ID=$os_id ID_LIKE=$os_like"
 case "$os_id $os_like" in
     *arch*|*cachyos*|*endeavouros*|*manjaro*|*garuda*)
         pass "distribution: ${os_name:-$os_id} (Arch family)" ;;
-    '')
+    ' ')
         warn "distribution: /etc/os-release unreadable" ;;
     *)
         warn "distribution: ${os_name:-$os_id} - this rice targets Arch/CachyOS; package checks may not apply" ;;

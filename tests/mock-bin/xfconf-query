@@ -5,7 +5,7 @@ Implements the subset of the real CLI that this project uses:
 
     xfconf-query -c CHANNEL -l
     xfconf-query -c CHANNEL -p PATH
-    xfconf-query -c CHANNEL -p PATH -t TYPE -s VALUE [-n] [-f]
+    xfconf-query -c CHANNEL -p PATH -t TYPE -s VALUE [-s VALUE…] [-a] [-n]
     xfconf-query -c CHANNEL -p PATH -r [-R]
     xfconf-query -m -c CHANNEL
 
@@ -15,6 +15,18 @@ Storage: JSON file at $MOCK_XFCONF_STORE (default $HOME/.mock/xfconf.json)
 
 Output formatting copies xfconf 4.20: doubles use %f (six decimals), arrays
 print a header line, an empty line and then the items without indexes.
+
+The option set is the real one: array creation is `-a` / `--force-array`
+(which also keeps a one-element array an array).  `-f` is **not** an
+xfconf-query option and is rejected here exactly like the real binary rejects
+it -- that difference is what hid the "Unknown option -f" installation bug
+from this harness.
+
+Every invocation is appended to $MOCK_XFCONF_ARGS_LOG (default:
+xfconf-args.log next to the store) so tests can assert the exact argv.
+
+MOCK_XFCONF_FAIL=<substring> makes writes to matching paths fail, to exercise
+the error path without an X session.
 """
 
 from __future__ import annotations
@@ -25,6 +37,8 @@ import sys
 from pathlib import Path
 
 STORE = Path(os.environ.get("MOCK_XFCONF_STORE", str(Path.home() / ".mock" / "xfconf.json")))
+ARGS_LOG = Path(os.environ.get("MOCK_XFCONF_ARGS_LOG", str(STORE.parent / "xfconf-args.log")))
+FAIL_PATTERN = os.environ.get("MOCK_XFCONF_FAIL", "")
 
 
 def load() -> dict:
@@ -77,8 +91,13 @@ def parse(argv: list[str]) -> dict:
             opt["monitor"] = True
         elif a in ("-n", "--create"):
             opt["create"] = True
-        elif a in ("-f", "--force-array"):
+        elif a in ("-a", "--force-array"):
             opt["force"] = True
+        elif a in ("-f",):
+            # xfconf-query has no -f; fail like the real CLI does.
+            print("Unknown option -f", file=sys.stderr)
+            print("Try `xfconf-query --help' for more information.", file=sys.stderr)
+            raise SystemExit(1)
         elif a in ("-T", "--toggle"):
             opt["toggle"] = True
         elif a in ("-h", "--help"):
@@ -90,7 +109,17 @@ def parse(argv: list[str]) -> dict:
     return opt
 
 
+def log_args(argv: list[str]) -> None:
+    try:
+        ARGS_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with ARGS_LOG.open("a", encoding="utf-8") as handle:
+            handle.write("\t".join(argv) + "\n")
+    except OSError:
+        pass  # logging must never break the mock
+
+
 def main(argv: list[str]) -> int:
+    log_args(argv)
     opt = parse(argv)
     channel = opt["channel"]
     if not channel:
@@ -134,6 +163,10 @@ def main(argv: list[str]) -> int:
         return 0
 
     # write
+    if FAIL_PATTERN and FAIL_PATTERN in path:
+        print(f'Failed to set property "{path}" on channel "{channel}": '
+              "injected failure (MOCK_XFCONF_FAIL)", file=sys.stderr)
+        return 1
     entries = data.setdefault(channel, {})
     exists = path in entries
     types = opt["types"]
@@ -147,7 +180,8 @@ def main(argv: list[str]) -> int:
     else:
         kind = types[0]
 
-    if len(opt["sets"]) > 1 or opt["force"]:
+    was_array = exists and "items" in entries[path]
+    if len(opt["sets"]) > 1 or opt["force"] or was_array:
         entries[path] = {"type": kind, "items": [fmt(kind, v) for v in opt["sets"]]}
     else:
         entries[path] = {"type": kind, "value": fmt(kind, opt["sets"][0])}

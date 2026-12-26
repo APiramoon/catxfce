@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
     case $1 in
         --dry-run) DRY_RUN=1 ;;
         --keep-extra-panels) KEEP_EXTRA=1 ;;
-        --verbose) RICE_VERBOSE=1 ;;
+        --verbose) export RICE_VERBOSE=1 ;;
         --screen-width)
             shift
             RICE_SCREEN_WIDTH="${1:?--screen-width needs a value}"
@@ -55,7 +55,6 @@ mkdir -p -- "$RICE_STATE_DIR"
 
 CONF_DIR="$RICE_ROOT/config/panel"
 
-vlog() { if [ "${RICE_VERBOSE:-0}" = 1 ]; then dim "$*"; fi; }
 
 apply() { # apply <channel> <path> <type> <value>
     if [ "$DRY_RUN" = 1 ]; then
@@ -187,8 +186,9 @@ for pid in "${EXISTING_PANELS[@]}"; do
 done
 if [ -n "$DISABLED_PANELS" ]; then
     if [ "$KEEP_EXTRA" = 1 ]; then
+        # keep the list: it is appended to /panels below, otherwise the
+        # option would silently detach the very panels it promises to keep
         warn "extra panel(s) ${DISABLED_PANELS} left active (--keep-extra-panels)"
-        DISABLED_PANELS=""
     else
         warn "panel(s) ${DISABLED_PANELS} are not part of the rice and will be hidden"
         warn "their configuration is preserved; uninstall.sh restores them"
@@ -209,6 +209,61 @@ if [ -n "$OLD_PLUGIN_IDS" ]; then
     IFS=',' read -r -a REUSE_IDS <<<"$OLD_PLUGIN_IDS"
 fi
 
+# Plugin ids that belong to a panel which is *not* part of the rice and stays
+# active (--keep-extra-panels, multi-monitor setups): reusing one of those would
+# repurpose a plugin the user still sees, so they are excluded from the reuse
+# pool below.
+plugin_ids_of_panel() { # plugin_ids_of_panel <panel-id>
+    local raw item
+    raw=$(xfconf_get "$RICE_CHANNEL_PANEL" "/panels/panel-$1/plugin-ids" 2>/dev/null || true)
+    # an array read is "Value is an array with N items:", an empty line, items
+    printf '%s\n' "$raw" | tail -n +3 | while read -r item; do
+        case ${item:-} in ''|*[!0-9]*) continue ;; esac
+        printf '%s\n' "$item"
+    done
+}
+
+declare -A RESERVED_PLUGIN=()
+for pid in "${EXISTING_PANELS[@]}"; do
+    [ -n "$pid" ] || continue
+    case " $PANEL_LEFT $PANEL_CENTER $PANEL_RIGHT " in
+        *" $pid "*) continue ;;
+    esac
+    while read -r id; do
+        if [ -n "$id" ]; then RESERVED_PLUGIN[$id]=1; fi
+    done < <(plugin_ids_of_panel "$pid")
+done
+
+# Reuse pool for the case where no install state exists -- i.e. the usual
+# "first run failed halfway, run it again" situation.  Without this, every
+# retry would allocate fresh plugin ids and leave the previous ones orphaned.
+# A plugin is reusable when its module matches, the id is not reserved and it is
+# not claimed twice.
+declare -A POOL_BY_MODULE=()
+for pid in "${EXISTING_PLUGINS[@]}"; do
+    [ -n "$pid" ] || continue
+    [ -n "${RESERVED_PLUGIN[$pid]:-}" ] && continue
+    module=$(plugin_module "$pid")
+    [ -n "$module" ] || continue
+    POOL_BY_MODULE[$module]="${POOL_BY_MODULE[$module]:-} $pid"
+done
+
+declare -A CLAIMED_PLUGIN=()
+
+# pop_reusable <module> -> prints an unused plugin id of that module, or nothing
+pop_reusable() {
+    local module=$1 id
+    local -a ids=()
+    read -r -a ids <<<"${POOL_BY_MODULE[$module]:-}"
+    for id in "${ids[@]}"; do
+        if [ -n "${CLAIMED_PLUGIN[$id]:-}" ]; then continue; fi
+        CLAIMED_PLUGIN[$id]=1
+        printf '%s\n' "$id"
+        return 0
+    done || true
+    return 1
+}
+
 PLUGIN_LIST=() ROW_PANEL=() ROW_TYPE=() ROW_PRESET=() ROW_MODULE=()
 next_plugin_id=$(($(max_id "${EXISTING_PLUGINS[@]:-}") + 1))
 row_index=0
@@ -221,13 +276,32 @@ for row in "${ITEM_ROWS[@]}"; do
     pid=""
     if [ ${#REUSE_IDS[@]} -gt 0 ] && [ -n "${REUSE_IDS[$row_index]:-}" ]; then
         candidate=${REUSE_IDS[$row_index]}
-        if [ "$(plugin_module "$candidate")" = "$module" ]; then
+        # a plugin of a kept extra panel must never be adopted, not even when
+        # an older install state still lists it for this row
+        if [ -n "${RESERVED_PLUGIN[$candidate]:-}" ]; then
+            candidate=""
+        fi
+        if [ -n "$candidate" ] && [ "$(plugin_module "$candidate")" = "$module" ]; then
             pid=$candidate
+            CLAIMED_PLUGIN[$pid]=1
         fi
     fi
     if [ -z "$pid" ]; then
-        pid=$next_plugin_id
-        next_plugin_id=$((next_plugin_id + 1))
+        # no (matching) id from the previous run: take an existing plugin of
+        # the same module that no other panel needs, so a retry after a failed
+        # installation does not duplicate what is already configured.
+        if pid=$(pop_reusable "$module"); then
+            vlog "reusing plugin-$pid for $module"
+        else
+            pid=""
+            while [ -n "${CLAIMED_PLUGIN[$next_plugin_id]:-}" ] \
+                || [ -n "${RESERVED_PLUGIN[$next_plugin_id]:-}" ]; do
+                next_plugin_id=$((next_plugin_id + 1))
+            done
+            pid=$next_plugin_id
+            CLAIMED_PLUGIN[$pid]=1
+            next_plugin_id=$((next_plugin_id + 1))
+        fi
     fi
 
     PLUGIN_LIST[row_index]=$pid

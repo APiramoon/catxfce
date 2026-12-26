@@ -41,6 +41,9 @@ the numbers come from.
       (`xfconf-query -c xfce4-panel -p /panels/panel-N/position` shows the
       *centres*: `x=507`, `x=960`, `x=1413`, `y=30`)
 - [ ] Left pill: moon button, clock reading `15-12 | 23:59` style, temperature
+- [ ] Whisker Menu opens and shows the pinned favourites (terminal, files,
+      browser); they come from the `favorites` string array written by the
+      installer — an empty list means the array write failed
 - [ ] Centre pill: five workspace dots and nothing else
 - [ ] Right pill: `<chip> ▶ nn% │ <ram> ▶ nn%`, clipboard, tray, volume
 - [ ] Gaps between the pills are equal (15 px) and the side margins match (162 px)

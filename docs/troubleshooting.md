@@ -119,6 +119,38 @@ xfconf-query -c xfce4-keyboard-shortcuts -l | grep -i super
 * After a change, `xfsettingsd` re-registers grabs automatically; a logout is
   the reliable way to make every grab active.
 
+## `xfconf-query failed: …favorites (string[])` / `Unknown option -f`
+
+Fixed in this repository; you only see it on an older checkout.
+
+**Cause.** The shared helper in `lib/common.sh` forced arrays with `-f`, which
+`xfconf-query` does not have (the option is `-a` / `--force-array`). Every
+array write therefore failed on a real system:
+
+```
+xfce4-panel/plugins/plugin-28/favorites          string[]
+xfce4-panel/panels/panel-1/plugin-ids            int[]
+xfce4-panel/panels                               int[]
+xfwm4/general/workspace_names                    string[]
+```
+
+The installer stopped at the first one (Whisker Menu favourites), which is
+why the failure looked like a Whisker Menu problem.
+
+**Check whether the array write works on your machine:**
+
+```bash
+# -a creates an array even for a single value; -f must fail
+xfconf-query -c xfce4-panel -p /tmp/xfconf-test -t string -s one -a -n && \
+    xfconf-query -c xfce4-panel -p /tmp/xfconf-test && \
+    xfconf-query -c xfce4-panel -p /tmp/xfconf-test -r
+xfconf-query -c xfce4-panel -p /tmp/xfconf-test -t string -s one -f
+# -> "Unknown option -f" is correct: that flag does not exist
+```
+
+**Recover a stopped installation:** see
+[installation.md](installation.md#6-if-the-installation-stops-halfway).
+
 ## The dock does not appear
 
 ```bash
