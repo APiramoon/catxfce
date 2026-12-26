@@ -27,7 +27,7 @@ while [ $# -gt 0 ]; do
     case $1 in
         --dry-run) DRY_RUN=1 ;;
         --force) FORCE=1 ;;
-        --verbose) RICE_VERBOSE=1 ;;
+        --verbose) export RICE_VERBOSE=1 ;;
         -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option: $1" ;;
     esac

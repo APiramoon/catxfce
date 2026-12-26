@@ -218,7 +218,40 @@ works fine with any dark theme/icon set.
 No system file is modified. No network, DNS, firewall, bootloader, driver,
 shell or browser configuration is read or written.
 
-## 6. Uninstall / restore
+## 6. If the installation stops halfway
+
+A configuration error aborts the run on purpose — a half-applied panel layout
+must never be reported as complete. The installer prints
+
+```
+xfconf-query failed: xfce4-panel/plugins/plugin-28/favorites (string[]): <xfconf's own message> [command: xfconf-query …]
+```
+
+and then a short recovery banner. What to do:
+
+1. **Read the message.** It names the channel + property, the value type, quotes
+   xfconf's error text and prints the exact command. That is usually enough to
+   see whether it is a permission problem, a missing schema or a stale XFCE
+   session.
+2. **Rerun `./install.sh`.** Every step is idempotent: panels and plugin ids that
+   already exist are adopted (a plugin is only reused when its module matches
+   and no other active panel needs it), files are overwritten with identical
+   content and a new timestamped backup is written next to the old ones. A
+   retry after a failure therefore does not duplicate panels, plugins or CSS
+   blocks.
+3. **Or roll back:** `./restore-backup.sh --latest` re-applies the most recent
+   backup, `./uninstall.sh` restores everything recorded in
+   `~/.local/state/xfce4-panel-rice/`.
+
+Nothing is deleted on failure: the backup directory of the aborted run stays on
+disk (`~/.local/state/xfce4-panel-rice/backups/<timestamp>/`), as do all
+previous ones.
+
+A failure that is *not* the installer's fault (no `xfconfd`, missing
+`xfce4-panel`, running as root, Wayland session) is caught in the pre-flight
+checks before anything is written.
+
+## 7. Uninstall / restore
 
 ```bash
 ./uninstall.sh            # asks once, then removes everything and restores
@@ -246,7 +279,7 @@ simply be copied back while `xfconfd` is running). The script stops the panel
 for the import and starts it again afterwards; log out/in once so that every
 daemon re-reads its channel.
 
-## 7. Things worth knowing
+## 8. Things worth knowing
 
 * **X11 only.** On a Wayland session the installer refuses to run — the rice
   relies on Xfwm4 key grabs and `xprop`.

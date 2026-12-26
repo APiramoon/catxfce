@@ -111,6 +111,32 @@ confirm() { # confirm <question>
 }
 
 # ---------------------------------------------------------------------------
+# Recovery hint on failure
+# ---------------------------------------------------------------------------
+# A configuration error aborts the run (the xfconf helper reports the exact
+# property).  This banner makes sure the user also learns how to get out of the
+# half-applied state; it never changes the exit status and stays quiet on
+# success and on --dry-run.
+install_failed_hint() {
+    local rc=$?
+    [ "$rc" -eq 0 ] && return 0
+    [ "${DRY_RUN:-0}" = 1 ] && return 0
+    warn ""
+    warn "installation stopped (exit ${rc}) — nothing was reported as complete."
+    warn "how to continue:"
+    warn "  1. the message above names the failing xfconf property, prints"
+    warn "     xfconf's own error text and the command that was run"
+    warn "  2. fix the cause and rerun ./install.sh — it is idempotent and adopts"
+    warn "     panels/plugins that already exist instead of duplicating them"
+    warn "  3. to roll back instead: ./restore-backup.sh --latest"
+    if [ -n "${BACKUP_DIR:-}" ] && [ -d "${BACKUP_DIR:-}" ]; then
+        warn "  backups written by this run: ${BACKUP_DIR}"
+    fi
+    return 0
+}
+trap install_failed_hint EXIT
+
+# ---------------------------------------------------------------------------
 # 1. Pre-flight
 # ---------------------------------------------------------------------------
 step "Pre-flight checks"

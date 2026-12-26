@@ -70,15 +70,30 @@ def collect(node: ET.Element, prefix: str, out: list[tuple[str, str, list[str]]]
 
 
 def set_property(channel: str, path: str, ptype: str, values: list[str], dry_run: bool) -> bool:
+    """Write one property through xfconf-query.
+
+    Arrays use ``-a`` (*--force-array*): it creates a real array even for a
+    single element.  There is no ``-f`` option in xfconf-query -- using it made
+    every array import fail with "Unknown option -f".  The type is given once,
+    before the values: ``-a -t string -s one -s two``.
+
+    An empty array is skipped (there is no value that could carry a type);
+    ``xfconf-restore.py``/``uninstall.sh`` reset such a property instead.
+    """
     if ptype == "empty":
         return True  # created implicitly by its children
     if ptype.endswith("[]"):
         base = ptype[:-2]
         if not values:
+            print(f"  skipped: {channel}{path} (empty array, nothing to write)", file=sys.stderr)
             return True
-        cmd = ["xfconf-query", "-c", channel, "-p", path, "-f"]
+        cmd = ["xfconf-query", "-c", channel, "-p", path, "-a", "-t", base]
         for v in values:
-            cmd += ["-t", base, "-s", v]
+            cmd += ["-s", v]
+    elif ptype == "bool":
+        value = values[0] if values else "false"
+        cmd = ["xfconf-query", "-c", channel, "-p", path, "-t", "bool", "-s",
+               "true" if value.strip().lower() in ("true", "1") else "false"]
     else:
         cmd = ["xfconf-query", "-c", channel, "-p", path, "-t", ptype, "-s", values[0] if values else ""]
     cmd.append("-n")
@@ -89,7 +104,9 @@ def set_property(channel: str, path: str, ptype: str, values: list[str], dry_run
     if result.returncode != 0:
         result = run([c for c in cmd if c != "-n"])
     if result.returncode != 0:
-        print(f"  failed: {channel}{path}: {result.stderr.strip()}", file=sys.stderr)
+        detail = result.stderr.strip() or result.stdout.strip() or "no output"
+        print(f"  failed: {channel}{path} ({ptype}): {detail}", file=sys.stderr)
+        print(f"  command: xfconf-query {' '.join(cmd)}", file=sys.stderr)
         return False
     return True
 

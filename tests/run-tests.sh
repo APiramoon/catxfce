@@ -408,6 +408,293 @@ PY
 }
 
 # ---------------------------------------------------------------------------
+# Recovery: rerunning the installer after a partial failure
+# ---------------------------------------------------------------------------
+#
+# The realistic aftermath of the "Unknown option -f" bug: several plugin
+# blocks were written, the install state never got saved and the user simply
+# runs ./install.sh again.  A retry must adopt what is already there instead of
+# allocating a second set of plugin ids.
+
+integration_recovery() {
+    local state_dir
+
+    group "Integration: retry after a partial installation"
+    new_sandbox recovery
+    state_dir="$XDG_STATE_HOME/xfce4-panel-rice"
+    python3 - "$MOCK_XFCONF_STORE" <<'PY'
+import json, sys
+store = sys.argv[1]
+data = {
+    "xfce4-panel": {
+        "/panels": {"type": "int", "items": ["1", "2"]},
+        "/panels/panel-1/position": {"type": "string", "value": "p=8;x=0;y=0"},
+        "/panels/panel-1/plugin-ids": {"type": "int", "items": ["4", "6"]},
+        "/panels/panel-2/position": {"type": "string", "value": "p=8;x=0;y=20"},
+        "/panels/panel-2/plugin-ids": {"type": "int", "items": ["9"]},
+        "/plugins/plugin-4": {"type": "string", "value": "whiskermenu"},
+        "/plugins/plugin-6": {"type": "string", "value": "clock"},
+        "/plugins/plugin-9": {"type": "string", "value": "tasklist"},
+    },
+}
+json.dump(data, open(store, "w"), indent=1, sort_keys=True)
+PY
+    run_step "retry install" "$REPO_ROOT/install.sh" --no-packages -y --screen-width 1920
+    check_eq "the retry after a partial run exits cleanly" "0" "$?"
+    check_contains "install state written by the retry" "$state_dir/install.env" "PLUG_CLOCK=6"
+    check_contains "the existing whisker menu plugin was adopted" "$state_dir/install.env" \
+        "PLUG_WHISKERMENU=4"
+    check_eq "the hidden panel's plugin is untouched" "tasklist" \
+        "$(store_get xfce4-panel /plugins/plugin-9)"
+    check_eq "no module is configured twice" "1" \
+        "$(python3 - "$MOCK_XFCONF_STORE" <<'PY'
+import json, sys
+from collections import Counter
+data = json.load(open(sys.argv[1]))
+modules = [v["value"] for k, v in data["xfce4-panel"].items()
+           if k.startswith("/plugins/plugin-") and k.count("/") == 2]
+dupes = [m for m, n in Counter(modules).items() if n > 1 and m != "separator"]
+print(len(dupes))
+PY
+)"
+    check_eq "the panels keep exactly three plugin-ids arrays" "3" \
+        "$(python3 - "$MOCK_XFCONF_STORE" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+ids = [k for k in data["xfce4-panel"] if k.endswith("/plugin-ids")]
+print(len(ids))
+PY
+)"
+
+    group "Integration: a failed configuration step stops the installer"
+    new_sandbox failure
+    state_dir="$XDG_STATE_HOME/xfce4-panel-rice"
+    local out rc=0
+    out=$(MOCK_XFCONF_FAIL=/plugins/plugin- "$REPO_ROOT/install.sh" \
+        --no-packages -y --screen-width 1920 2>&1) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        ok "the installer exits non-zero after a failed write (exit $rc)"
+    else
+        bad "the installer exited 0 although a configuration step failed"
+    fi
+    case $out in
+        *"installation complete"*) bad "the installer claimed success after a failure" ;;
+        *) ok "no success message after the failure" ;;
+    esac
+    case $out in
+        *"/plugins/plugin-"*) ok "the failing property is named in the output" ;;
+        *) bad "the failing property is not named" ;;
+    esac
+    case $out in
+        *injected*) ok "xfconf's own error text is shown" ;;
+        *) bad "xfconf's error text is missing" ;;
+    esac
+    case $out in
+        *"installation stopped"*) ok "the recovery hint is printed" ;;
+        *) bad "no recovery hint after a failure" ;;
+    esac
+    case $out in
+        *"rerun ./install.sh"*) ok "the hint explains how to continue" ;;
+        *) bad "the hint does not explain how to continue" ;;
+    esac
+    check "the pre-install backup exists despite the failure" \
+        test -d "$state_dir/backups"
+
+    rc=0
+    out=$("$REPO_ROOT/install.sh" --no-packages -y --screen-width 1920 2>&1) || rc=$?
+    check_eq "rerunning after the failure succeeds" "0" "$rc"
+    case $out in
+        *"installation complete"*) ok "the retry reports completion" ;;
+        *) bad "the retry did not report completion" ;;
+    esac
+
+    group "Integration: a kept extra panel keeps its plugins"
+    new_sandbox recovery-reserved
+    state_dir="$XDG_STATE_HOME/xfce4-panel-rice"
+    # four panels: the rice takes over 1-3, panel-4 is the user's own and stays
+    # active through --keep-extra-panels, so its systray plugin must not be
+    # repurposed for the rice.
+    python3 - "$MOCK_XFCONF_STORE" <<'PY'
+import json, sys
+store = sys.argv[1]
+data = {
+    "xfce4-panel": {
+        "/panels": {"type": "int", "items": ["1", "2", "3", "4"]},
+        "/panels/panel-1/plugin-ids": {"type": "int", "items": ["4", "6"]},
+        "/panels/panel-2/size": {"type": "uint", "value": "30"},
+        "/panels/panel-3/size": {"type": "uint", "value": "30"},
+        "/panels/panel-4/plugin-ids": {"type": "int", "items": ["9"]},
+        "/plugins/plugin-4": {"type": "string", "value": "whiskermenu"},
+        "/plugins/plugin-6": {"type": "string", "value": "clock"},
+        "/plugins/plugin-9": {"type": "string", "value": "systray"},
+    },
+}
+json.dump(data, open(store, "w"), indent=1, sort_keys=True)
+PY
+    run_step "install with --keep-extra-panels" "$REPO_ROOT/install.sh" \
+        --no-packages -y --screen-width 1920 --keep-extra-panels
+    check_eq "install with a kept extra panel exits cleanly" "0" "$?"
+    check_eq "the extra panel's systray plugin was not repurposed" "systray" \
+        "$(store_get xfce4-panel /plugins/plugin-9)"
+    check "the rice uses a different systray plugin" bash -c \
+        "! grep -q '^PLUG_SYSTRAY=9$' '$state_dir/install.env'"
+    check "the extra panel is still active" bash -c \
+        "xfconf-query -c xfce4-panel -p /panels | tail -n +3 | grep -qx 4"
+}
+
+# ---------------------------------------------------------------------------
+# xfconf_set: scalar and array writes through the shared helper
+# ---------------------------------------------------------------------------
+#
+# Regression cover for the "Unknown option -f" installation failure: the helper
+# used to force arrays with `-f`, which xfconf-query does not have (it is `-a`,
+# --force-array).  The mocked CLI now rejects `-f` like the real one, so this
+# group fails loudly if the invalid flag ever comes back.
+
+xfconf_helper_tests() {
+    local log rc out
+
+    group "Unit: xfconf_set — scalars"
+    new_sandbox unit-xfconf-scalars
+    log="$MOCK_STATE/xfconf-args.log"
+    export MOCK_XFCONF_ARGS_LOG="$log"
+
+    # helper runner: xfset <channel> <path> <type> <value>
+    xfset() {
+        bash -c '. "$1/lib/common.sh"; xfconf_set "$2" "$3" "$4" "$5"' \
+            _ "$REPO_ROOT" "$1" "$2" "$3" "$4"
+    }
+
+    check "string property created" xfset xfce4-panel /rice/string string hello
+    check_eq "string property readable" "hello" \
+        "$(xfconf-query -c xfce4-panel -p /rice/string)"
+    check "existing string property updated" xfset xfce4-panel /rice/string string "hello again"
+    check_eq "updated string property readable" "hello again" \
+        "$(xfconf-query -c xfce4-panel -p /rice/string)"
+
+    check "integer property created" xfset xfce4-panel /rice/int int 42
+    check_eq "integer property readable" "42" \
+        "$(xfconf-query -c xfce4-panel -p /rice/int)"
+
+    check "boolean property created" xfset xfce4-panel /rice/bool bool true
+    check_eq "boolean property readable" "true" \
+        "$(xfconf-query -c xfce4-panel -p /rice/bool)"
+
+    group "Unit: xfconf_set — arrays"
+    check "one-element string array created" xfset xfce4-panel /rice/one "string[]" solo
+    check_eq "one-element array keeps its array type" "1" \
+        "$(store_len xfce4-panel /rice/one)"
+    check_eq "one-element array value" "solo" "$(store_get xfce4-panel /rice/one)"
+
+    check "multi-element string array created" xfset xfce4-panel /rice/many "string[]" "a|b|c"
+    check_eq "multi-element array item count" "3" \
+        "$(store_len xfce4-panel /rice/many)"
+    check_eq "multi-element array values" "a|b|c" "$(store_get xfce4-panel /rice/many)"
+
+    check "existing array updated" xfset xfce4-panel /rice/many "string[]" "x|y"
+    check_eq "updated array item count" "2" \
+        "$(store_len xfce4-panel /rice/many)"
+    check_eq "updated array values" "x|y" "$(store_get xfce4-panel /rice/many)"
+
+    check "int array created" xfset xfce4-panel /rice/ints "int[]" "7|8"
+    check_eq "int array values" "7|8" "$(store_get xfce4-panel /rice/ints)"
+    check_eq "int array keeps the int type" "int" \
+        "$(python3 - "$MOCK_XFCONF_STORE" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1]))["xfce4-panel"]["/rice/ints"]["type"])
+PY
+)"
+
+    group "Unit: xfconf_set — error handling"
+    rc=0
+    out=$(MOCK_XFCONF_FAIL=/rice/broken xfset xfce4-panel /rice/broken "string[]" "a|b" 2>&1) || rc=$?
+    check_eq "a failing write propagates a non-zero status" "1" "$rc"
+    case $out in
+        */rice/broken*) ok "the error names the failing property" ;;
+        *) bad "the error does not name the failing property (got: ${out:-nothing})" ;;
+    esac
+    case $out in
+        *injected*) ok "xfconf's own error text is preserved" ;;
+        *) bad "xfconf's error text was swallowed (got: ${out:-nothing})" ;;
+    esac
+    case $out in
+        *xfconf-query*) ok "the failing command is printed for diagnosis" ;;
+        *) bad "the failing command is not printed (got: ${out:-nothing})" ;;
+    esac
+
+    rc=0
+    out=$(xfset xfce4-panel /rice/empty "string[]" "" 2>&1) || rc=$?
+    check_eq "an empty array is refused instead of silently skipped" "1" "$rc"
+    case $out in
+        *empty*) ok "the empty-array refusal explains itself" ;;
+        *) bad "no explanation for the refused empty array (got: ${out:-nothing})" ;;
+    esac
+
+    group "Unit: xfconf_set — generated arguments"
+    if [ -f "$log" ]; then
+        check "the array writes used -a (--force-array)" awk -F'\t' \
+            '{for (i = 1; i <= NF; i++) if ($i == "-a") found = 1} END {exit !found}' "$log"
+        check "no invocation ever passed -f" bash -c \
+            "! awk -F'\t' '{for (i = 1; i <= NF; i++) if (\$i == \"-f\") bad = 1} END {exit bad ? 0 : 1}' '$log'"
+        check "the type is passed once, not per item" bash -c \
+            "[ \"\$(awk -F'\t' '/\\/rice\\/many/{n = 0; for (i = 1; i <= NF; i++) if (\$i == \"-t\") n++; print n}' '$log' | tail -n 1)\" = 1 ]"
+    else
+        bad "no xfconf-query invocation log was written"
+    fi
+
+    check "the mocked CLI rejects the invalid -f option" bash -c \
+        "! xfconf-query -c xfce4-panel -p /rice/nope -t string -s v -f 2>/dev/null"
+    check "no -f in the xfconf calls of lib/common.sh" bash -c \
+        "! grep -vE '^[[:space:]]*#' '$REPO_ROOT/lib/common.sh' | grep 'xfconf-query' \
+           | grep -qE '(-f[[:space:]\"]|\\(-f\\))'"
+    check "no -f in the python helpers" bash -c \
+        "! grep -q '\"-f\"' '$REPO_ROOT/scripts/xfconf-import.py' '$REPO_ROOT/scripts/xfconf-restore.py'"
+
+    group "Unit: xfconf-import.py — array import"
+    new_sandbox unit-xfconf-import-array
+    export MOCK_XFCONF_ARGS_LOG="$MOCK_STATE/xfconf-args.log"
+    local xml="$MOCK_STATE/array.xml"
+    cat >"$xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-panel" version="1.0">
+  <property name="rice" type="empty">
+    <property name="favourites" type="array">
+      <value type="string" value="thunar.desktop"/>
+      <value type="string" value="firefox.desktop"/>
+    </property>
+  </property>
+</channel>
+XML
+    check "array XML imports" python3 "$REPO_ROOT/scripts/xfconf-import.py" --file "$xml"
+    check_eq "imported array item count" "2" \
+        "$(store_len xfce4-panel /rice/favourites)"
+    check_eq "imported array values" "thunar.desktop|firefox.desktop" \
+        "$(store_get xfce4-panel /rice/favourites)"
+    check "the import used -a" bash -c \
+        "awk -F'\t' '/\\/rice\\/favourites/{for (i = 1; i <= NF; i++) if (\$i == \"-a\") found = 1} END {exit !found}' \
+         '$MOCK_STATE/xfconf-args.log'"
+
+    group "Unit: xfconf-restore.py — array restore"
+    new_sandbox unit-xfconf-restore-array
+    export MOCK_XFCONF_ARGS_LOG="$MOCK_STATE/xfconf-args.log"
+    store_set xfce4-panel /panels/panel-1/plugin-ids "int" 1
+    local snap="$MOCK_STATE/snapshot.tsv"
+    {
+        printf '# channel\tpath\ttype\tstate\tvalue\n'
+        printf 'xfce4-panel\t/panels/panel-1/plugin-ids\tint[]\tpresent\t5|6|7\n'
+    } >"$snap"
+    check "array snapshot replays" python3 "$REPO_ROOT/scripts/xfconf-restore.py" --snapshot "$snap"
+    check_eq "restored array item count" "3" \
+        "$(store_len xfce4-panel /panels/panel-1/plugin-ids)"
+    check_eq "restored array values" "5|6|7" \
+        "$(store_get xfce4-panel /panels/panel-1/plugin-ids)"
+    check "the restore used -a" bash -c \
+        "awk -F'\t' '/plugin-ids/{for (i = 1; i <= NF; i++) if (\$i == \"-a\") found = 1} END {exit !found}' \
+         '$MOCK_STATE/xfconf-args.log'"
+    unset MOCK_XFCONF_ARGS_LOG
+}
+
+# ---------------------------------------------------------------------------
 # Dock variants: Plank Reloaded vs classic Plank
 # ---------------------------------------------------------------------------
 
@@ -564,6 +851,24 @@ PY
     check_eq "weather genmon uses the temperature script" "$data_dir/genmon/weather-mon.sh" \
         "$(store_get xfce4-panel "/plugins/plugin-${PLUG_GENMON_WEATHER:-0}/command")"
 
+    # String-array call sites of the shared helper: these are exactly the
+    # writes that failed with "Unknown option -f" on a real system.
+    local fav_items fav_value
+    fav_items=$(store_len xfce4-panel "/plugins/plugin-$PLUG_WHISKERMENU/favorites")
+    if [ "${fav_items:-0}" -ge 1 ] 2>/dev/null; then
+        fav_value=$(store_get xfce4-panel "/plugins/plugin-$PLUG_WHISKERMENU/favorites")
+        case $fav_value in
+            *.desktop*) ok "whisker favourites stored as a string array ($fav_items items)" ;;
+            *) bad "whisker favourites are not .desktop ids (got '$fav_value')" ;;
+        esac
+    else
+        bad "whisker favourites were not written as an array"
+    fi
+    check_eq "left panel plugin-ids stored as an int array" "4" \
+        "$(store_len xfce4-panel "/panels/panel-$PANEL_LEFT/plugin-ids")"
+    check_eq "workspace names stored as a 5-item string array" "5" \
+        "$(store_len xfwm4 /general/workspace_names)"
+
     check_contains "stylesheet managed block" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" \
         "xfce4-panel-rice: managed-block:begin"
     check_contains "stylesheet uses the Catppuccin accent token" "$XDG_CONFIG_HOME/gtk-3.0/gtk.css" \
@@ -701,8 +1006,10 @@ main() {
     printf 'repository: %s\n' "$REPO_ROOT"
 
     unit_tests
+    xfconf_helper_tests
     dock_variant_tests
     integration_fresh
+    integration_recovery
     integration_migration
 
     printf '\n\033[1mSummary\033[0m\n'

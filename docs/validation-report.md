@@ -81,7 +81,7 @@ that those packages are installed.
 xfconf/gsettings store, then runs the real installer and the real helper
 scripts against it.
 
-**Result: 143 checks passed, 0 failed** (18 groups).
+**Result: 205 checks passed, 0 failed** (29 groups).
 
 | group | what it exercises |
 | --- | --- |
@@ -94,6 +94,9 @@ scripts against it.
 | Unit: `setup-dock.sh --dock-variant reloaded` | gap 19, theme Matte, bottom+centre, variant recorded |
 | Unit: `setup-dock.sh` auto-detection | detection through `pacman -Qq` and the Reloaded-only `anchor-docklets` key |
 | Unit: `verify-desktop.sh` | prints PASS/WARNING/FAIL, exits 0/1 accordingly, **writes nothing** (md5 of both stores unchanged), contains no write/install/network command |
+| Unit: `xfconf_set` (new) | string/int/bool scalars, one- and many-element arrays, array updates, empty-array refusal, error propagation with xfconf's own text, and the generated argv (`-a` present, `-f` impossible) |
+| Unit: `xfconf-import.py` / `xfconf-restore.py` (new) | array import and array snapshot replay through `-a`, item counts and values |
+| Integration: recovery (new) | rerun after a half-applied install adopts existing plugin ids instead of duplicating them; a kept extra panel keeps its plugins; a failed write stops the installer, prints property + error + command, leaves the backup in place, and the retry then completes |
 | Integration: install on a stock XFCE | geometry, three panels, widget order, stylesheet, autostart, dock keys, shortcuts, five workspaces |
 | Integration: idempotency | a second install changes no value and no file hash |
 | Integration: validation | `validate.sh` exit code after a good install |
@@ -184,6 +187,9 @@ It collects **evidence**; it does not judge the look.
 | 5 | the layout docs claimed a 1280 × 1024 desktop | the captures are 1280 × 1105 *including a captions bar*; the desktop is cropped | §1 of the visual specification states the real capture size and scales on width only |
 | 6 | theme/icon detection accepted any directory with a matching name | a *name* was treated as proof of installation | `apply-theme.sh` now requires `gtk-3.0/gtk.css` / `index.theme` and reports the resolved directory |
 | 7 | the installer would have been able to install classic `plank` | classic Plank cannot reproduce the reference | only `plank-reloaded` / `plank-reloaded-git` are installed; classic is reported with an upgrade path |
+| 8 | **array writes used the non-existent `-f` flag** (reported on CachyOS/XFCE 4.20.9) | every array property failed on a real system: Whisker Menu `favorites`, `/panels/panel-N/plugin-ids`, `/panels`, `xfwm4/general/workspace_names` | `-a` (`--force-array`), type emitted once, error text preserved; same fix in `xfconf-import.py` and `xfconf-restore.py`; the mock now rejects `-f` |
+| 9 | `--keep-extra-panels` silently detached the extra panels it promised to keep | a user's second-monitor panel disappeared even with the option | the panel list is no longer cleared, the extras stay in the `/panels` array |
+| 10 | a retry after a failed install allocated fresh plugin ids | orphaned plugin blocks accumulated after every failed run | existing plugins of the same module are adopted, unless another active panel uses them |
 
 ---
 

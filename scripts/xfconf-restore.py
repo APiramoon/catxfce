@@ -62,10 +62,14 @@ def write_value(channel: str, path: str, ptype: str, value: str, dry_run: bool) 
     if is_array:
         items = [item for item in value.split("|") if item != ""]
         if not items:
+            # xfconf-query cannot create an array without a value: resetting is
+            # the only faithful way to restore "no items".
             return reset_property(channel, path, recursive=True, dry_run=dry_run)
-        cmd = ["xfconf-query", "-c", channel, "-p", path, "-f"]
+        # -a (--force-array) keeps a one-element array an array; -f does not
+        # exist in xfconf-query and made every array restore fail.
+        cmd = ["xfconf-query", "-c", channel, "-p", path, "-a", "-t", base_type]
         for item in items:
-            cmd += ["-t", base_type, "-s", item]
+            cmd += ["-s", item]
     else:
         cmd = ["xfconf-query", "-c", channel, "-p", path, "-t", base_type, "-s", value]
 
@@ -79,7 +83,9 @@ def write_value(channel: str, path: str, ptype: str, value: str, dry_run: bool) 
         cmd = [c for c in cmd if c != "-n"]
         result = run(cmd)
     if result.returncode != 0:
-        print(f"  failed: {channel}{path}: {result.stderr.strip()}", file=sys.stderr)
+        detail = result.stderr.strip() or result.stdout.strip() or "no output"
+        print(f"  failed: {channel}{path} ({ptype}): {detail}", file=sys.stderr)
+        print(f"  command: xfconf-query {' '.join(cmd)}", file=sys.stderr)
         return False
     return True
 
