@@ -164,7 +164,8 @@ How to run it (from `docs/manual-verification.md`):
 # then walk through docs/manual-verification.md for C15
 ```
 
-`verify-desktop.sh` covers 19 individual checks (distro, XFCE version, X11,
+`verify-desktop.sh` covers the whole required checklist in ~40 individual
+checks (distro, XFCE version, X11,
 session, `xfconfd`, panel process, panel count, plugin availability, GTK CSS,
 GTK theme, icon theme, font, Plank executable + process, dock variant, dock
 geometry, wallpaper watcher, Python deps, genmon scripts, shortcuts, backups).
