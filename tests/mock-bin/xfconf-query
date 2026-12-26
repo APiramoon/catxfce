@@ -5,7 +5,7 @@ Implements the subset of the real CLI that this project uses:
 
     xfconf-query -c CHANNEL -l
     xfconf-query -c CHANNEL -p PATH
-    xfconf-query -c CHANNEL -p PATH -t TYPE -s VALUE [-s VALUE…] [-a] [-n]
+    xfconf-query -c CHANNEL -p PATH [-a] [-t TYPE -s VALUE]… [-n]
     xfconf-query -c CHANNEL -p PATH -r [-R]
     xfconf-query -m -c CHANNEL
 
@@ -21,6 +21,13 @@ The option set is the real one: array creation is `-a` / `--force-array`
 xfconf-query option and is rejected here exactly like the real binary rejects
 it -- that difference is what hid the "Unknown option -f" installation bug
 from this harness.
+
+Types are matched to values by position, like the real CLI: one `-t` per `-s`.
+A single `-t` describing several values is rejected with
+
+    There are 3 new values, but only 1 types could be determined.
+
+which is the second half of the bug this mock is here to catch.
 
 Every invocation is appended to $MOCK_XFCONF_ARGS_LOG (default:
 xfconf-args.log next to the store) so tests can assert the exact argv.
@@ -163,6 +170,12 @@ def main(argv: list[str]) -> int:
         return 0
 
     # write
+    # xfconf-query pairs each value with one type; a single -t cannot describe
+    # several values and is rejected exactly like the real binary does.
+    if opt["types"] and len(opt["types"]) != len(opt["sets"]):
+        print(f"There are {len(opt['sets'])} new values, but only "
+              f"{len(opt['types'])} types could be determined.", file=sys.stderr)
+        return 1
     if FAIL_PATTERN and FAIL_PATTERN in path:
         print(f'Failed to set property "{path}" on channel "{channel}": '
               "injected failure (MOCK_XFCONF_FAIL)", file=sys.stderr)

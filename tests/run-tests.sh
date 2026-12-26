@@ -636,14 +636,56 @@ PY
             '{for (i = 1; i <= NF; i++) if ($i == "-a") found = 1} END {exit !found}' "$log"
         check "no invocation ever passed -f" bash -c \
             "! awk -F'\t' '{for (i = 1; i <= NF; i++) if (\$i == \"-f\") bad = 1} END {exit bad ? 0 : 1}' '$log'"
-        check "the type is passed once, not per item" bash -c \
-            "[ \"\$(awk -F'\t' '/\\/rice\\/many/{n = 0; for (i = 1; i <= NF; i++) if (\$i == \"-t\") n++; print n}' '$log' | tail -n 1)\" = 1 ]"
+        # xfconf-query matches types to values by position: one -t per -s.
+        # A single -t for several values fails on the real CLI (and in the mock).
+        type_value_pairs() { # type_value_pairs <path-regex> <log>
+            awk -F'\t' -v pat="$1" '$0 ~ pat {
+                out = "";
+                for (i = 1; i <= NF; i++) {
+                    if ($i == "-t") out = out " t:" $(i + 1);
+                    else if ($i == "-s") out = out " s:" $(i + 1)
+                }
+                print out
+            }' "$2" | tail -n 1
+        }
+        check_eq "every string-array value carries its own type" \
+            " t:string s:x t:string s:y" \
+            "$(type_value_pairs '/rice/many' "$log")"
+        check_eq "every int-array value carries its own type" \
+            " t:int s:7 t:int s:8" \
+            "$(type_value_pairs '/rice/ints' "$log")"
+        unset -f type_value_pairs
     else
         bad "no xfconf-query invocation log was written"
     fi
 
     check "the mocked CLI rejects the invalid -f option" bash -c \
         "! xfconf-query -c xfce4-panel -p /rice/nope -t string -s v -f 2>/dev/null"
+
+    # the failure reported from the real desktop: one -t, three values
+    rc=0
+    out=$(xfconf-query -c xfce4-panel -p /rice/typelist -a -t string \
+        -s a -s b -s c 2>&1) || rc=$?
+    check_eq "a single type for three values is rejected" "1" "$rc"
+    case $out in
+        *"There are 3 new values, but only 1 types could be determined"*)
+            ok "the mocked CLI fails like the real one when types and values differ" ;;
+        *) bad "the mocked CLI accepted a type list that cannot match its values (got: ${out:-nothing})" ;;
+    esac
+    check "the same array is accepted with one type per value" \
+        xfconf-query -c xfce4-panel -p /rice/typelist -a -t string -s a -t string -s b -t string -s c -n
+    check_eq "that array holds three items" "3" "$(store_len xfce4-panel /rice/typelist)"
+
+    # the reported command, end to end: Whisker Menu favourites with three
+    # entries.  The argv must carry -a once and -t before every value.
+    check "three-favourite array written through the helper" xfset xfce4-panel \
+        /rice/three "string[]" "xfce4-terminal.desktop|thunar.desktop|firefox.desktop"
+    check_eq "the argv for a three-item array matches the documented form" \
+        "-c xfce4-panel -p /rice/three -a -t string -s xfce4-terminal.desktop -t string -s thunar.desktop -t string -s firefox.desktop -n" \
+        "$(awk -F'\t' '/\/rice\/three/{out = ""; for (i = 1; i <= NF; i++) {out = out (out == "" ? "" : " ") $i} print out}' \
+                "$log" | tail -n 1)"
+    check_eq "the three-favourite array holds three items" "3" \
+        "$(store_len xfce4-panel /rice/three)"
     check "no -f in the xfconf calls of lib/common.sh" bash -c \
         "! grep -vE '^[[:space:]]*#' '$REPO_ROOT/lib/common.sh' | grep 'xfconf-query' \
            | grep -qE '(-f[[:space:]\"]|\\(-f\\))'"
@@ -674,6 +716,13 @@ XML
         "awk -F'\t' '/\\/rice\\/favourites/{for (i = 1; i <= NF; i++) if (\$i == \"-a\") found = 1} END {exit !found}' \
          '$MOCK_STATE/xfconf-args.log'"
 
+    check_eq "the import repeats the type for every value" \
+        " t:string s:thunar.desktop t:string s:firefox.desktop" \
+        "$(awk -F'\t' '/\/rice\/favourites/{out = ""; for (i = 1; i <= NF; i++) {
+                    if ($i == "-t") out = out " t:" $(i + 1);
+                    else if ($i == "-s") out = out " s:" $(i + 1)} print out}' \
+                "$MOCK_STATE/xfconf-args.log" | tail -n 1)"
+
     group "Unit: xfconf-restore.py — array restore"
     new_sandbox unit-xfconf-restore-array
     export MOCK_XFCONF_ARGS_LOG="$MOCK_STATE/xfconf-args.log"
@@ -691,6 +740,13 @@ XML
     check "the restore used -a" bash -c \
         "awk -F'\t' '/plugin-ids/{for (i = 1; i <= NF; i++) if (\$i == \"-a\") found = 1} END {exit !found}' \
          '$MOCK_STATE/xfconf-args.log'"
+
+    check_eq "the restore repeats the type for every value" \
+        " t:int s:5 t:int s:6 t:int s:7" \
+        "$(awk -F'\t' '/plugin-ids/{out = ""; for (i = 1; i <= NF; i++) {
+                    if ($i == "-t") out = out " t:" $(i + 1);
+                    else if ($i == "-s") out = out " s:" $(i + 1)} print out}' \
+                "$MOCK_STATE/xfconf-args.log" | tail -n 1)"
     unset MOCK_XFCONF_ARGS_LOG
 }
 

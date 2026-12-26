@@ -151,6 +151,42 @@ xfconf-query -c xfce4-panel -p /tmp/xfconf-test -t string -s one -f
 **Recover a stopped installation:** see
 [installation.md](installation.md#6-if-the-installation-stops-halfway).
 
+## `There are 3 new values, but only 1 types could be determined.`
+
+Also fixed in this repository; you only see it on a checkout between the two
+fixes.
+
+**Cause.** `xfconf-query` pairs its type list with its value list by position:
+every `-s` needs its own `-t`. Writing an array as
+
+```bash
+# wrong - one type, three values: rejected by xfconf
+xfconf-query -c xfce4-panel -p /plugins/plugin-26/favorites -a -t string \
+    -s xfce4-terminal.desktop -s thunar.desktop -s firefox.desktop
+```
+
+fails even though `-a` is correct. The form xfconf expects is
+
+```bash
+xfconf-query -c xfce4-panel -p /plugins/plugin-26/favorites -a \
+    -t string -s xfce4-terminal.desktop \
+    -t string -s thunar.desktop \
+    -t string -s firefox.desktop
+```
+
+Scalar properties and one-element arrays are not affected (one value, one
+type), which is why the failure only showed up on multi-entry arrays such as the
+Whisker Menu favourites, `/panels/panel-N/plugin-ids` and the workspace names.
+
+**Check it on your machine:**
+
+```bash
+xfconf-query -c xfce4-panel -p /tmp/t3 -a -t string -s a -s b ; echo "exit=$?"   # -> 1
+xfconf-query -c xfce4-panel -p /tmp/t3 -a -t string -s a -t string -s b -n
+xfconf-query -c xfce4-panel -p /tmp/t3                                          # -> 2 items
+xfconf-query -c xfce4-panel -p /tmp/t3 -r
+```
+
 ## The dock does not appear
 
 ```bash

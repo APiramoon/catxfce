@@ -66,10 +66,12 @@ def write_value(channel: str, path: str, ptype: str, value: str, dry_run: bool) 
             # the only faithful way to restore "no items".
             return reset_property(channel, path, recursive=True, dry_run=dry_run)
         # -a (--force-array) keeps a one-element array an array; -f does not
-        # exist in xfconf-query and made every array restore fail.
-        cmd = ["xfconf-query", "-c", channel, "-p", path, "-a", "-t", base_type]
+        # exist in xfconf-query and made every array restore fail.  Every value
+        # carries its own -t, otherwise xfconf-query rejects the write with
+        # "There are N new values, but only 1 types could be determined."
+        cmd = ["xfconf-query", "-c", channel, "-p", path, "-a"]
         for item in items:
-            cmd += ["-s", item]
+            cmd += ["-t", base_type, "-s", item]
     else:
         cmd = ["xfconf-query", "-c", channel, "-p", path, "-t", base_type, "-s", value]
 

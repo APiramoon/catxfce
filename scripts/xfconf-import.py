@@ -74,8 +74,9 @@ def set_property(channel: str, path: str, ptype: str, values: list[str], dry_run
 
     Arrays use ``-a`` (*--force-array*): it creates a real array even for a
     single element.  There is no ``-f`` option in xfconf-query -- using it made
-    every array import fail with "Unknown option -f".  The type is given once,
-    before the values: ``-a -t string -s one -s two``.
+    every array import fail with "Unknown option -f".  The type is repeated for
+    every value, because xfconf-query matches types to values by position:
+    ``-a -t string -s one -t string -s two``.
 
     An empty array is skipped (there is no value that could carry a type);
     ``xfconf-restore.py``/``uninstall.sh`` reset such a property instead.
@@ -87,9 +88,9 @@ def set_property(channel: str, path: str, ptype: str, values: list[str], dry_run
         if not values:
             print(f"  skipped: {channel}{path} (empty array, nothing to write)", file=sys.stderr)
             return True
-        cmd = ["xfconf-query", "-c", channel, "-p", path, "-a", "-t", base]
+        cmd = ["xfconf-query", "-c", channel, "-p", path, "-a"]
         for v in values:
-            cmd += ["-s", v]
+            cmd += ["-t", base, "-s", v]
     elif ptype == "bool":
         value = values[0] if values else "false"
         cmd = ["xfconf-query", "-c", channel, "-p", path, "-t", "bool", "-s",
