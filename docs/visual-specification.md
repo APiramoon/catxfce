@@ -143,8 +143,11 @@ unmeasurable.
 The panel fill is a single translucent layer: no gradient, no blur, no second
 tint. Fitted from two columns with different wallpaper (§4.2): **α ≈ 0.80**
 over a near-black base. The GTK selector is `.xfce4-panel.background` with
-`background-color: alpha(@panel-bg-color, 0.8)`; `#XfcePanelWindow` itself is
-transparent with `border: none` and `border-radius: 6px`.
+`background-color: alpha(@panel-bg-color, 0.8)`; `#XfcePanelWindow` adds
+`border: none` and `border-radius: 6px` and must **not** declare a
+`background-color`: it is an id selector, so it outranks the class rule and a
+`transparent` there erases the whole fill (this is what made the first real
+installation show a fully transparent panel).
 
 Compositing needs an active compositor; `xfwm4`'s "use compositing" is part of
 the required state and is checked by `scripts/verify-desktop.sh`.
@@ -318,6 +321,16 @@ rewritten at runtime by `scripts/wallpaper-colors.py`:
 `render-css.sh` additionally substitutes the widget ids (`@ID_PAGER@`,
 `@ID_SYSTRAY@`, `@ID_CLIPMAN@`) so the selectors match *this* installation;
 plugin ids are assigned by xfce4-panel and differ between machines.
+
+The substituted selectors are `#pager-@ID_PAGER@`, `#systray-@ID_SYSTRAY@` and
+`#xfce4-clipman-plugin-@ID_CLIPMAN@`: xfce4-panel names a plugin widget
+`<module>-<id>` (upstream `libxfce4panel/xfce-panel-plugin.c`,
+`g_strdup_printf ("%s-%d", name, id)`). A bare numeric id such as `#6` is not a
+valid CSS identifier, and GTK discards a stylesheet that does not parse *as a
+whole* — every rule in the file is lost, silently. `render-css.sh` therefore
+runs the rendered file through `css_validate()` and refuses to install a file
+with a numeric id selector, an unresolved `@ID_…@` marker or unbalanced
+braces.
 
 ---
 

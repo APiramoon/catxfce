@@ -65,7 +65,7 @@ section C cannot be filled in.
 | A5 | GSettings key names | compared with the schema shipped by Plank Reloaded (`data/net.launchpad.plank.gschema.xml`, fetched 2026-12-26) | **pass** — every key in `config/dock/gsettings.tsv` exists: `position`, `alignment`, `items-alignment`, `icon-size` (16–128), `offset` (−100…100), `theme`, `hide-mode`, `lock-items`, `show-dock-item`, `tooltips-enabled`, `zoom-enabled`, `zoom-percent` (100–400), `previews-enabled`, `pressure-reveal`, `auto-pinning`, `current-workspace-only`, `gap-size` (0–200, “the size of the gap between the dock and the screen edge”) |
 | A6 | theme/icon install paths | compared with the AUR PKGBUILDs (`catppuccin-gtk-theme-mocha`, `yamis-icon-theme-git`) | **pass** — themes install to `/usr/share/themes/catppuccin-mocha-<accent>-standard+default`, icons to `/usr/share/icons/yet-another-monochrome-icon-set`; both are what `install.sh` / `apply-theme.sh` look for |
 | A7 | font package name | `ttf-firacode-nerd` exists in Arch `extra` (3.5.1-2, group `nerd-fonts`) | **pass** |
-| A8 | XFCE CSS selectors | selector names checked against the 4.20 widget tree (`#XfcePanelWindow`, `.xfce4-panel.background`, `#ID_PAGER` …) | **pass** (see §A-notes) |
+| A8 | XFCE CSS selectors | selector names checked against the 4.20 widget tree (`#XfcePanelWindow`, `.xfce4-panel.background`, `#ID_PAGER` …) | **was pass, now corrected**: the check compared the selectors to the template instead of to xfce4-panel's widget names, so a bare `#<id>` passed. See bug 12 |
 | A9 | reference measurements reproducible | `tools/measure-reference.py` re-derives §2–§6 of `visual-specification.md` from the captures | **pass** (α 0.80, base `#080e15`, 3 pills, 460/124/460, radius 6, 7 dock items, pitch 38) |
 
 **A-notes.** A8 is a *name* check: it proves the selectors exist in the panel's
@@ -81,7 +81,7 @@ that those packages are installed.
 xfconf/gsettings store, then runs the real installer and the real helper
 scripts against it.
 
-**Result: 215 checks passed, 0 failed** (29 groups).
+**Result: 227 checks passed, 0 failed** (30 groups).
 
 | group | what it exercises |
 | --- | --- |
@@ -191,6 +191,7 @@ It collects **evidence**; it does not judge the look.
 | 9 | `--keep-extra-panels` silently detached the extra panels it promised to keep | a user's second-monitor panel disappeared even with the option | the panel list is no longer cleared, the extras stay in the `/panels` array |
 | 10 | a retry after a failed install allocated fresh plugin ids | orphaned plugin blocks accumulated after every failed run | existing plugins of the same module are adopted, unless another active panel uses them |
 | 11 | **the array type was emitted once for all values** (follow-up report from the same machine: `There are 3 new values, but only 1 types could be determined.`) | the first fix stopped at `-f`: xfconf-query pairs types with values by position, so Whisker Menu `favorites` still failed while scalars and one-element arrays worked | `-t` now precedes **every** array value (`-a -t string -s a -t string -s b`), strings and ints alike; the mock enforces the pairing rule and an assertion compares the argv of a three-item array against the documented form |
+| 12 | **the rendered stylesheet was invalid, so GTK dropped all of it** (reported from the desktop: no pill background at all, workspace switcher showing default numbers with a blue underline) | two defects: (a) `#@ID_PAGER@`/`#@ID_SYSTRAY@`/`#@ID_CLIPMAN@` rendered as bare numeric ids (`#6`, `#11`) — not valid CSS identifiers and not the widget names xfce4-panel uses; GTK discards a whole stylesheet it cannot parse; (b) `#XfcePanelWindow { background-color: transparent }` outranked `.xfce4-panel.background`, which would have erased the pill fill even with valid syntax | selectors now `#pager-<id>`, `#systray-<id>`, `#xfce4-clipman-plugin-<id>` (upstream naming `%s-%d`); the transparent override removed; `css_validate()` in `lib/common.sh` + `render-css.sh` refuses numeric-id selectors, unresolved markers and unbalanced braces; tests assert the rendered selectors, the fill rule and the guard itself |
 
 ---
 

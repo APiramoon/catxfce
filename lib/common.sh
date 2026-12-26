@@ -65,6 +65,41 @@ vlog()  { if [ "${RICE_VERBOSE:-0}" = 1 ]; then dim "$*"; fi; }
 
 die() { err "$*"; exit 1; }
 
+# A stylesheet that GTK cannot parse is discarded *as a whole* and without a
+# visible error: that is how a bare "#6" selector once left the panel fully
+# transparent.  Refuse to install a file we can already tell is broken.
+css_validate() { # css_validate <file>
+    local file=$1 bad open close
+    if [ ! -f "$file" ]; then
+        err "css_validate: no such file: $file"
+        return 1
+    fi
+    bad=$(grep -n '@ID_[A-Z_]*@' "$file" || true)
+    if [ -n "$bad" ]; then
+        err "unresolved widget-id marker in $file:" >&2
+        printf '%s\n' "$bad" >&2
+        return 1
+    fi
+    # xfce4-panel names plugin widgets "<module>-<id>" (panel-plugin.c:
+    # g_strdup_printf ("%s-%d", name, id)); a bare "#6" is not a valid CSS id.
+    # Only rule headers are inspected, so hex colours (#090e15) never trip it.
+    # grep -n prefixes "N:", so ':' is part of the allowed prefix as well
+    bad=$(grep -nE '\{' "$file" | grep -E '(^|[[:space:],>+~:])#[0-9]+([[:space:]{,.:]|$)' || true)
+    if [ -n "$bad" ]; then
+        err "invalid CSS selector in $file (an id cannot start with a digit):" >&2
+        printf '%s\n' "$bad" >&2
+        err "panel plugin widgets are named #<module>-<id>, e.g. #pager-6" >&2
+        return 1
+    fi
+    open=$(tr -cd '{' <"$file" | wc -c)
+    close=$(tr -cd '}' <"$file" | wc -c)
+    if [ "$open" != "$close" ]; then
+        err "unbalanced braces in $file (${open} '{', ${close} '}')" >&2
+        return 1
+    fi
+    return 0
+}
+
 # ---------------------------------------------------------------------------
 # Small utilities
 # ---------------------------------------------------------------------------

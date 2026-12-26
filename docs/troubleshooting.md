@@ -187,6 +187,45 @@ xfconf-query -c xfce4-panel -p /tmp/t3                                          
 xfconf-query -c xfce4-panel -p /tmp/t3 -r
 ```
 
+## The panel has no background (text and icons float on the wallpaper)
+
+The pill fill, the rounded corners and the whole panel theme come from
+`~/.config/gtk-3.0/gtk.css`. GTK3 has no partial failure mode: a stylesheet it
+cannot parse is **discarded as a whole, without a visible error**, so one bad
+selector removes every rule in the file.
+
+Two selectors in the rice used to be wrong and are fixed now:
+
+* `#XfcePanelWindow { background-color: transparent; }` — an id selector
+  outranks `.xfce4-panel.background`, so this erased the fill. If you trimmed
+  the file yourself, keep the `background-color` only on
+  `.xfce4-panel.background`.
+* plugin widgets were addressed as `#26`; xfce4-panel names them
+  `<module>-<id>` (upstream: `g_strdup_printf ("%s-%d", name, id)`), so the
+  selector has to be `#pager-26`, `#systray-11`, `#xfce4-clipman-plugin-17`.
+  A bare `#26` is not even valid CSS.
+
+**Re-render and restart:**
+
+```bash
+./scripts/render-css.sh            # rewrites the managed block, validates it
+xfce4-panel --restart             # or log out and back in
+xfce4-panel -m -c xfce4-panel     # watch property changes while you poke
+```
+
+`render-css.sh` now refuses to write a file with a numeric id selector, an
+unresolved `@ID_…@` marker or unbalanced braces, so this cannot come back
+silently. GTK's own diagnosis, if anything else is wrong, is printed by the
+panel at start: run `xfce4-panel --restart` from a terminal and look for
+`Theme parsing error:` lines.
+
+## The workspace switcher shows numbers instead of dots
+
+Same root cause as above: the dot styling lives in `#pager-<id> button` and was
+lost with the rest of the stylesheet. Fix the stylesheet (see the entry above),
+then restart the panel. Note that the dots are 10 px circles with
+`font-size: 0px`; if you see numbers, the rule is not applying.
+
 ## The dock does not appear
 
 ```bash

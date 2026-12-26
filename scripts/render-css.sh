@@ -64,6 +64,11 @@ render_template "$template" "$rendered" \
     "ID_WHISKERMENU=${PLUG_WHISKERMENU:-$never}" \
     "ID_PULSEAUDIO=${PLUG_PULSEAUDIO:-$never}"
 
+# Fail instead of shipping a stylesheet GTK would silently throw away.
+css_validate "$rendered" ||
+    die "refusing to install a stylesheet GTK would discard" \
+        "(fix $template / the install state, then rerun)"
+
 step "Rendering panel stylesheet"
 dim "  pager=${PLUG_PAGER:-none} systray=${PLUG_SYSTRAY:-none} clipman=${PLUG_CLIPMAN:-none}"
 
