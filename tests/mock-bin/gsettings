@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Minimal gsettings stand-in for the test harness (plank dock keys only).
+
+    gsettings list-schemas
+    gsettings get SCHEMA[:PATH] KEY
+    gsettings reset SCHEMA[:PATH] KEY
+    gsettings set SCHEMA[:PATH] KEY VALUE
+
+Storage: JSON file at $MOCK_GSETTINGS_STORE (default $HOME/.mock/gsettings.json)
+Values are kept as the raw GVariant text the caller passed in, exactly like
+gsettings would echo them back from `get`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+STORE = Path(os.environ.get("MOCK_GSETTINGS_STORE",
+                            str(Path.home() / ".mock" / "gsettings.json")))
+
+DEFAULTS = {
+    "net.launchpad.plank.dock.settings:/net/launchpad/plank/docks/dock1/": {
+        "icon-size": "48",
+        "gap-size": "0",
+        "hide-mode": "'intelligent'",
+        "position": "'bottom'",
+        "alignment": "'center'",
+        "theme": "'Transparent'",
+        "lock-items": "false",
+        "zoom-enabled": "true",
+        "zoom-percent": "120",
+        "current-workspace-only": "false",
+        "restrict-to-monitor": "false",
+        "dock-items": "['firefox.dockitem']",
+    },
+    "net.launchpad.plank:": {
+        "enabled-docks": "['dock1']",
+    },
+}
+SCHEMAS = ["net.launchpad.plank", "net.launchpad.plank.dock.settings"]
+
+
+def load() -> dict:
+    try:
+        return json.loads(STORE.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save(data: dict) -> None:
+    STORE.parent.mkdir(parents=True, exist_ok=True)
+    STORE.write_text(json.dumps(data, indent=1, sort_keys=True))
+
+
+def fail(msg: str) -> "None":
+    print(msg, file=sys.stderr)
+    raise SystemExit(1)
+
+
+def main(argv: list[str]) -> int:
+    if not argv:
+        fail("no arguments")
+    cmd = argv[0]
+
+    if cmd == "list-schemas":
+        print("\n".join(SCHEMAS))
+        return 0
+
+    if cmd in ("get", "set", "reset"):
+        if len(argv) < 3:
+            fail(f"gsettings {cmd}: missing schema/key")
+        schema, key = argv[1], argv[2]
+        data = load()
+        if schema not in DEFAULTS:
+            fail(f"No such schema “{schema}”")
+        values = data.setdefault(schema, {})
+        if cmd == "get":
+            if key in values:
+                print(values[key])
+                return 0
+            if key in DEFAULTS[schema]:
+                print(DEFAULTS[schema][key])
+                return 0
+            fail(f"No such key “{key}”")
+        if cmd == "reset":
+            if key not in DEFAULTS[schema] and key not in values:
+                fail(f"No such key “{key}”")
+            values.pop(key, None)
+            save(data)
+            return 0
+        # set
+        if len(argv) < 4:
+            fail("gsettings set: missing value")
+        if key not in DEFAULTS[schema] and key not in values:
+            fail(f"No such key “{key}”")
+        value = argv[3]
+        default = DEFAULTS[schema].get(key) or values.get(key, "")
+        if default.startswith("'") and not value.startswith("'"):
+            value = f"'{value}'"   # real gsettings echoes enums quoted
+        values[key] = value
+        save(data)
+        return 0
+
+    fail(f"unsupported gsettings subcommand: {cmd}")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,0 +1,225 @@
+/* >>> xfce4-panel-rice: managed-block:begin >>> */
+
+/* ==========================================================================
+ *  xfce4-panel-rice — panel styling
+ *
+ *  Port of https://github.com/zFlowy/xfce4-panel-rice (gtk.css, MIT) to
+ *  XFCE 4.20 / GTK3 on CachyOS (Arch).
+ *
+ *  This file is rendered by scripts/render-css.sh: the @ID_…@ markers are
+ *  replaced with the real panel widget ids of THIS installation, so the
+ *  selectors always match (widget ids differ between installations — they
+ *  are assigned by xfce4-panel, not by the theme).
+ *
+ *  Only the three colour definitions between the two "colors" markers are
+ *  rewritten at runtime by scripts/wallpaper-colors.py. Keep them in exactly
+ *  this shape (`@define-color panel-fg-color alpha(#rrggbb, 0.8);`) or the
+ *  wallpaper colour system stops matching.
+ *
+ *  Install location: ~/.config/gtk-3.0/gtk.css
+ * ========================================================================== */
+
+/* ---- dynamic wallpaper colours ------------------------------------------ */
+/* >>> xfce4-panel-rice: colors >>> */
+@define-color panel-accent-color #cba6f7;
+@define-color panel-bg-color #1e1e2e;
+@define-color panel-fg-color alpha(#cdd6f4, 0.8);
+/* <<< xfce4-panel-rice: colors <<< */
+
+@define-color panel-active-color alpha(@panel-accent-color, 0.25);
+@define-color panel-hover-color alpha(#000000, 0.3);
+
+/* the fixed pink accent of the menu button (upstream: #ff6685) */
+@define-color panel-pink-color #ff6685;
+
+/* ---- panel window ------------------------------------------------------- */
+#XfcePanelWindow {
+	border: 2px;
+	border-radius: 8px;
+	border-color: @panel-accent-color;
+}
+
+.xfce4-panel.background {
+	background-color: alpha(@panel-bg-color, 0.8);
+}
+
+/* ---- typography (scoped to the panel and its plugin processes) ---------- */
+#XfcePanelWindow,
+#clock-button,
+#whiskermenu-button,
+.genmon_plugin,
+#pulseaudio-button {
+	font-family: "FiraCode Nerd Font", "FiraCode Nerd Font Mono", "FiraCode NF", monospace;
+	font-size: 9pt;
+}
+
+/* ---- application / session menu (Whisker Menu) -------------------------- */
+#whiskermenu-button label {
+	color: @panel-pink-color;
+	font-size: 20px;
+	padding: 0 10px;
+}
+
+#whiskermenu-button {
+	border-style: none;
+	background-color: transparent;
+	box-shadow: none;
+	margin: 8px 0;
+	border-radius: 5px;
+	transition: background-color 200ms ease-in-out;
+}
+
+#whiskermenu-button:hover {
+	background-color: @panel-hover-color;
+}
+
+#whiskermenu-button:checked {
+	background-color: alpha(#ff6685, 0.25);
+	border-radius: 5px;
+	transition: background-color 200ms ease-in-out;
+}
+
+/* ---- clock -------------------------------------------------------------- */
+#clock-button label {
+	color: @panel-fg-color;
+}
+
+#clock-button {
+	background-color: transparent;
+	border-style: none;
+	box-shadow: none;
+	margin: 8px 0;
+	border-radius: 5px;
+	transition: background-color 200ms ease-in-out;
+}
+
+#clock-button:hover {
+	background-color: @panel-hover-color;
+}
+
+#clock-button:checked {
+	background-color: @panel-active-color;
+	transition: background-color 200ms ease-in-out;
+}
+
+/* ---- genmon plugins (CPU / RAM) ----------------------------------------- */
+.genmon_plugin {
+	margin: 8px 0;
+}
+
+.genmon_plugin label {
+	color: @panel-fg-color;
+}
+
+.genmon_plugin button {
+	background-color: transparent;
+	box-shadow: none;
+	border-style: none;
+	border-radius: 5px;
+	padding: 0 6px;
+	transition: background-color 200ms ease-in-out;
+}
+
+.genmon_plugin button:hover {
+	background-color: @panel-hover-color;
+}
+
+.genmon_plugin button:active {
+	background-color: @panel-active-color;
+	border-radius: 5px;
+	transition: background-color 200ms ease-in-out;
+}
+
+/* ---- status tray -------------------------------------------------------- */
+#@ID_SYSTRAY@ button {
+	background-color: transparent;
+	border-style: none;
+	box-shadow: none;
+	border-radius: 5px;
+	margin: 6px 6px;
+	transition: background-color 200ms ease-in-out;
+}
+
+#sn-button:hover {
+	background-color: @panel-hover-color;
+}
+
+#sn-button:active {
+	background-color: @panel-active-color;
+	transition: background-color 200ms ease-in-out;
+}
+
+/* ---- workspace switcher (dots) ------------------------------------------ */
+#@ID_PAGER@ .horizontal {
+	padding: 0 6px;
+}
+
+#@ID_PAGER@ button {
+	font-size: 0px;
+	min-width: 8px;
+	min-height: 8px;
+	margin: 15px 3px;
+	border-radius: 50px;
+	background-color: alpha(@panel-accent-color, 0.4);
+	box-shadow: none;
+	transition: background-color 200ms ease-in-out;
+}
+
+#@ID_PAGER@ button:hover {
+	background-color: alpha(@panel-accent-color, 0.7);
+	transition: background-color 200ms ease-in-out;
+}
+
+#@ID_PAGER@ button:checked {
+	background-color: @panel-accent-color;
+	transition: background-color 200ms ease-in-out;
+}
+
+/* ---- clipboard manager -------------------------------------------------- */
+#@ID_CLIPMAN@ button image {
+	color: @panel-accent-color;
+	-gtk-icon-transform: scale(0.75);
+}
+
+#@ID_CLIPMAN@ button {
+	background-color: transparent;
+	border-style: none;
+	margin: 8px 0;
+	border-radius: 5px;
+	box-shadow: none;
+	transition: background-color 200ms ease-in-out;
+}
+
+#@ID_CLIPMAN@ button:hover {
+	background-color: @panel-hover-color;
+}
+
+#@ID_CLIPMAN@ button:checked {
+	background-color: @panel-active-color;
+	transition: background-color 200ms ease-in-out;
+}
+
+/* ---- volume ------------------------------------------------------------- */
+#pulseaudio-button {
+	background-color: transparent;
+	border-style: none;
+	box-shadow: none;
+	margin: 8px 0;
+	border-radius: 5px;
+	transition: background-color 200ms ease-in-out;
+}
+
+#pulseaudio-button .horizontal image {
+	color: @panel-accent-color;
+}
+
+#pulseaudio-button:hover {
+	background-color: @panel-hover-color;
+}
+
+#pulseaudio-button:checked {
+	background-color: @panel-active-color;
+	transition: background-color 200ms ease-in-out;
+}
+
+/* <<< xfce4-panel-rice: managed-block:end <<< */

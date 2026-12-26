@@ -1,0 +1,14 @@
+# plugin-type<TAB>panel-module
+#
+# The module name is the basename of the plugin's desktop file in
+# /usr/share/xfce4/panel/plugins/ — it is what xfce4-panel stores in
+# /plugins/plugin-<id> and what ends up in the CSS widget name
+# ("<module>-<id>"). Do not change these.
+whiskermenu	whiskermenu
+pager	pager
+clock	clock
+genmon	genmon
+systray	systray
+clipman	xfce4-clipman-plugin
+pulseaudio	pulseaudio
+separator	separator

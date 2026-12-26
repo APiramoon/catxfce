@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Mock xprop: reports a single workspace and a 1920x1080 work area.
+case ${1:-} in
+    -root)
+        cat <<'OUT'
+_NET_CURRENT_DESKTOP(CARDINAL) = 0
+_NET_WORKAREA(CARDINAL) = 0, 0, 1920, 1040, 0, 0, 1920, 1040, 0, 0, 1920, 1040, 0, 0, 1920, 1040
+OUT
+        ;;
+    *)
+        echo "_NET_CURRENT_DESKTOP(CARDINAL) = 0"
+        ;;
+esac
+exit 0

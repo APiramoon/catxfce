@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Mock fc-list: only the Nerd Font is installed.
+echo "/usr/share/fonts/TTF/FiraCodeNerdFont-Regular.ttf: FiraCode Nerd Font:style=Regular"
+exit 0

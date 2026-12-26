@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Mock pkill: nothing to kill, always succeeds.
+exit 0

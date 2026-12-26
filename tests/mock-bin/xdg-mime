@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Mock xdg-mime: firefox is the default browser.
+case ${1:-} in
+    query) echo "firefox.desktop" ;;
+esac
+exit 0

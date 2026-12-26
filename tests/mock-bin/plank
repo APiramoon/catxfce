@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Mock plank: records invocations.
+set -u
+log="${MOCK_STATE_DIR:-/tmp}/plank.log"
+mkdir -p -- "$(dirname -- "$log")"
+printf '%s\n' "$*" >>"$log"
+case ${1:-} in
+    --version|-v) echo "plank 0.11.89 (reloaded)" ;;
+esac
+exit 0

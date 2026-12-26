@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Mock pacman: refuse -Si lookups (so no AUR-only package is "available") and
+# accept -S without doing anything.
+case ${1:-} in
+    -Si) exit 1 ;;
+    -S*) exit 0 ;;
+esac
+exit 0

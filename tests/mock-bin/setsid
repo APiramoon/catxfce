@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Mock setsid: record the command instead of starting a detached process.
+set -u
+log="${MOCK_STATE_DIR:-/tmp}/setsid.log"
+mkdir -p -- "$(dirname -- "$log")"
+printf '%s\n' "$*" >>"$log"
+exit 0

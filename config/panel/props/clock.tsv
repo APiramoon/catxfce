@@ -1,0 +1,10 @@
+# Clock — digital mode, single line " <calendar glyph>  DD-MM  |  HH:MM",
+# exactly like the upstream centre pill.
+#   mode          : 0 analog, 1 binary, 2 digital, 3 fuzzy, 4 lcd
+#   digital-layout: 0 date+time, 1 time+date, 2 date only, 3 time only
+/mode	uint	2
+/digital-layout	uint	3
+/digital-time-format	string	@ICON_CALENDAR@  %d-%m  |  %H:%M
+/digital-date-format	string	%Y-%m-%d
+/tooltip-format	string	%A %d %B %Y
+/show-seconds	bool	false

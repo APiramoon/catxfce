@@ -1,0 +1,5 @@
+# Separators used as invisible layout anchors.
+#   style : 0 transparent, 1 line, 2 handle, 3 dots, 4 wrap
+#   expand: take all remaining panel length
+/style	uint	@SEP_STYLE@
+/expand	bool	@SEP_EXPAND@

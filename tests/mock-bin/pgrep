@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Mock pgrep: nothing is running in the sandbox.
+exit 1

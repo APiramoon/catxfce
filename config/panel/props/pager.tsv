@@ -1,0 +1,7 @@
+# Workspace switcher — rendered as four dots by gtk.css
+# (#pager-<id> button rules in config/gtk/gtk.css.in).
+/rows	uint	1
+/numbering	bool	false
+/miniature-view	bool	false
+/wrap-workspaces	bool	true
+/workspace-scrolling	bool	false

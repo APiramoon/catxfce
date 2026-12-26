@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=XFCE panel wallpaper colours
+Comment=Adapt the panel colours to the current wallpaper
+Exec=@DATA_DIR@/scripts/wallpaper-watcher.sh
+Icon=video-display
+Terminal=false
+StartupNotify=false
+NoDisplay=true
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true
